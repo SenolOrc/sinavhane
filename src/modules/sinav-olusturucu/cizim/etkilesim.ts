@@ -457,7 +457,8 @@ export function grafikNoktaGuncelle(
     const noktalar = e.noktalar.map((q, i) => {
       if (i !== noktaIndex) return q;
       if (e.tur === "isaret") {
-        const ad = yama.ad !== undefined ? yama.ad.trim() : q.ad;
+        const eskiAd = "ad" in q ? q.ad : undefined;
+        const ad = yama.ad !== undefined ? yama.ad.trim() : eskiAd;
         return ad ? { x: nx, y: ny, ad } : { x: nx, y: ny };
       }
       return { x: nx, y: ny };
