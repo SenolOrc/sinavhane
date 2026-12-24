@@ -186,9 +186,36 @@ function denklemKutusu(ifade: string): { x0: number; x1: number; y0: number; y1:
   return sinirda ? null : { x0, x1, y0, y1 };
 }
 
+/** Noktalar eğrisini (varsa 2. derece parabolik kavislerle) çizgi parçalarına çevirir. */
+function noktaParcalari(e: Extract<GrafikEgrisi, { tur: "noktalar" }>): Nokta[][] {
+  if (e.noktalar.length < 2) return [];
+  const kavisler = e.kavis;
+  if (!kavisler || !kavisler.some((k) => Math.abs(k) > 1e-9)) return [e.noktalar];
+  const sonuc: Nokta[] = [e.noktalar[0]];
+  for (let i = 0; i < e.noktalar.length - 1; i += 1) {
+    const a = e.noktalar[i];
+    const b = e.noktalar[i + 1];
+    const dy = kavisler[i] ?? 0;
+    if (Math.abs(dy) <= 1e-9) {
+      sonuc.push(b);
+      continue;
+    }
+    // Tam 2. derece parabol: u∈[0,1] için y(u) = y0 + (y1 - y0)·u + 4·dy·u·(1 - u), orta noktada (midX, midY + dy).
+    const adim = 24;
+    for (let j = 1; j <= adim; j += 1) {
+      const u = j / adim;
+      sonuc.push({
+        x: a.x + (b.x - a.x) * u,
+        y: a.y + (b.y - a.y) * u + 4 * dy * u * (1 - u),
+      });
+    }
+  }
+  return [sonuc];
+}
+
 /** Eğrinin çizgi parçaları (veri uzayında). Fonksiyon için pencere (`aralik`) gerekir. */
 export function egriParcalari(e: GrafikEgrisi, aralik: XAraligi = { xMin: -5, xMax: 5 }): Nokta[][] {
-  if (e.tur === "noktalar") return e.noktalar.length >= 2 ? [e.noktalar] : [];
+  if (e.tur === "noktalar") return noktaParcalari(e);
   if (e.tur === "hareket") return hareketParcalari(e.buyukluk, e.x0, e.v0, e.evreler);
   if (e.tur === "fonksiyon") return fonksiyonParcalari(e, aralik);
   if (e.tur === "bolge" || e.tur === "isaret" || e.tur === "denklem" || e.tur === "arasi") return [];
@@ -1065,7 +1092,8 @@ export function grafikVerisiGecerliMi(v: unknown): v is GrafikVerisi {
     if (c.renk !== undefined && !/^#[0-9a-fA-F]{6}$/.test(String(c.renk))) return false;
     if (c.cizgi !== undefined && !["duz", "kesik", "nokta", "cizgiNokta", "asimptot"].includes(String(c.cizgi))) return false;
     if (c.tur === "noktalar") {
-      return Array.isArray(c.noktalar) && c.noktalar.length <= 200 && c.noktalar.every((p) => !!p && sayi((p as Nokta).x) && sayi((p as Nokta).y));
+      const kavisGecerli = c.kavis === undefined || (Array.isArray(c.kavis) && c.kavis.length <= 200 && c.kavis.every((k) => aralikta(k, HAREKET_SINIRI)));
+      return Array.isArray(c.noktalar) && c.noktalar.length <= 200 && c.noktalar.every((p) => !!p && sayi((p as Nokta).x) && sayi((p as Nokta).y)) && kavisGecerli;
     }
     if (c.tur === "hareket") {
       return (
@@ -1323,7 +1351,7 @@ export function grafikCiz(ctx: CanvasRenderingContext2D, s: FizikSekli) {
         ctx.stroke();
       }
     }
-    const noktaListesi = e.tur === "isaret" ? e.noktalar : e.tur === "noktalar" && e.nokta ? e.noktalar : null;
+    const noktaListesi = e.tur === "isaret" ? e.noktalar : e.tur === "noktalar" && (e.nokta || e.noktalar.length === 1) ? e.noktalar : null;
     if (noktaListesi) {
       for (const q of noktaListesi) {
         if (q.x < d.xMin - 1e-9 || q.x > d.xMax + 1e-9 || q.y < d.yMin - 1e-9 || q.y > d.yMax + 1e-9) continue;

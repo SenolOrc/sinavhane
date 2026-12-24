@@ -60,6 +60,10 @@ export function sekilGecerliMi(sekil: unknown): sekil is CizimSekli {
   if (s.tur === "baglayici" && s.renk !== undefined && !/^#[0-9a-fA-F]{6}$/.test(String(s.renk))) return false;
   if (s.tur === "baglayici" && s.stil !== undefined && !["dik", "duz", "yay", "vektor"].includes(String(s.stil))) return false;
   if (s.tur === "dikdortgen" && s.serbestKoseler !== undefined && !Array.isArray(s.serbestKoseler)) return false;
+  if (s.tur === "dogru" && s.kavis !== undefined) {
+    const k = s.kavis as Record<string, unknown> | null;
+    if (!k || typeof k !== "object" || typeof k.x !== "number" || !Number.isFinite(k.x) || typeof k.y !== "number" || !Number.isFinite(k.y)) return false;
+  }
   // Akış kutusunun denklemi: çizim motoru `parcalar` üzerinde dönüyor ve
   // `punto` ile ölçüyor. Depodan bozuk gelirse (elle düzenlenmiş şablon, eski
   // sürüm) ilk karede patlar — tür kontrolü sessiz düşürmekten iyidir.

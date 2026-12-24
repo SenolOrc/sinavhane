@@ -40,7 +40,7 @@ import { FIZIK_TANIMLARI, fizikDisPayi } from "../cizim/fizik";
 import { varsayilanIstatistik } from "../cizim/istatistik";
 import { semaBoyutu, varsayilanSema } from "../cizim/sema";
 import { kimyaBoyutu, varsayilanKimya } from "../cizim/kimya";
-import { GRAFIK_SABLONLARI, hareketUcluGrafik, noktalardanGrafik, ORNEK_EVRELER } from "../cizim/grafik";
+import { GRAFIK_SABLONLARI, hareketUcluGrafik, noktalardanGrafik, ORNEK_EVRELER, sayiYaz } from "../cizim/grafik";
 import type { GeometriVerisi, GrafikVerisi, IstatistikVerisi, KimyaVerisi, SemaVerisi } from "../cizim/tipler";
 import { BaglayiciBicimPaneli, FizikSecimPaneli } from "./FizikPaneli";
 import { fizikSahnePaneliVarMi } from "./FizikSahnePaneli";
@@ -52,12 +52,22 @@ import { AKIS_ARACLARI, kutuphaneGirdileri, type KutuphaneGirdisi } from "../ciz
 import {
   baglantiPortlari,
   cevrilebilirMi,
+  dogruKavisHesapla,
+  dogruKavisOrtasi,
+  fizikYereldenDunyaya,
+  grafikDegerleriTemizle,
+  grafikDunyaNoktasi,
+  grafikKavisTasi,
+  grafikKavisTutamaclari,
+  grafikNoktaEkle,
   grafikNoktaTasi,
   grafikNoktaTutamaclari,
   grafikPenceresi,
   portluMu,
   sekilDondur90,
   sekilYatayCevir,
+  serbestSekilTani,
+  serbestYumusat,
   type BaglantiPortu,
 } from "../cizim/etkilesim";
 import {
@@ -318,6 +328,27 @@ export function CizimEditoruModal({
   const [kalinlik, setKalinlik] = useState(2);
   const [cizgiTipi, setCizgiTipi] = useState<CizgiTipi>("duz");
   const [tarama, setTarama] = useState<TaramaTipi>("yok");
+  const [cizimRenk, setCizimRenk] = useState<string | undefined>(undefined);
+  const [cizimDolgu, setCizimDolgu] = useState<string | undefined>(undefined);
+  const [dogruOkUcu, setDogruOkUcu] = useState<"yok" | "son" | "cift">("yok");
+  /** Açıksa çizim araçları (çizgi, dikdörtgen, daire, metin…) her hamleden sonra Seç'e dönmez. */
+  const [aracKilidi, setAracKilidi] = useState(false);
+  /** Serbest çizgi yumuşatma ve yarım saniye sabit bekleyince düzleştirme (Hold-to-Snap). */
+  const [serbestYumusatma, setSerbestYumusatma] = useState(true);
+  const [canliOlcu, setCanliOlcu] = useState<{ x: number; y: number; metin: string } | null>(null);
+  const [silgiHedefId, setSilgiHedefId] = useState<string | null>(null);
+  const [kisaBildirim, setKisaBildirim] = useState<string | null>(null);
+  const bekletmeRef = useRef<number | null>(null);
+  const bildirimRef = useRef<number | null>(null);
+  const kisaBildirimGoster = (metin: string) => {
+    setKisaBildirim(metin);
+    if (bildirimRef.current !== null) window.clearTimeout(bildirimRef.current);
+    bildirimRef.current = window.setTimeout(() => { setKisaBildirim(null); bildirimRef.current = null; }, 1600);
+  };
+  useEffect(() => () => {
+    if (bekletmeRef.current !== null) window.clearTimeout(bekletmeRef.current);
+    if (bildirimRef.current !== null) window.clearTimeout(bildirimRef.current);
+  }, []);
   const [cokgenKenar, setCokgenKenar] = useState(6);
   const [dalgaSayisi, setDalgaSayisi] = useState(2);
   const [metinPunto, setMetinPunto] = useState(METIN_PUNTO);
@@ -406,6 +437,16 @@ export function CizimEditoruModal({
   const katlaKipiRef = useRef(false);
   const katlaKipiAyarla = (v: boolean) => { katlaKipiRef.current = v; setKatlaKipi(v); };
   useEffect(() => { if (katlaKipiRef.current && seciliIds.length !== 1) { katlaKipiRef.current = false; setKatlaKipi(false); } }, [seciliIds]);
+  /** "Grafikte tıklayarak çiz" kipi: seçili grafiğin içine tıkladıkça yeni köşe noktası eklenir. */
+  const [grafikCizKipi, setGrafikCizKipi] = useState(false);
+  const grafikCizKipiRef = useRef(false);
+  const grafikCizKipiAyarla = (v: boolean) => { grafikCizKipiRef.current = v; setGrafikCizKipi(v); if (!v) setGrafikOnizlemeNokta(null); };
+  const [grafikOnizlemeNokta, setGrafikOnizlemeNokta] = useState<{ x: number; y: number; veriX: number; veriY: number; onizleme?: boolean } | null>(null);
+  useEffect(() => {
+    if (!grafikCizKipiRef.current) return;
+    const s = seciliIds.length === 1 ? sekillerRef.current.find((x) => x.id === seciliIds[0]) : undefined;
+    if (!s || s.tur !== "fizik" || s.nesne !== "grafik") grafikCizKipiAyarla(false);
+  }, [seciliIds]);
   const katlaCizgiRef = useRef<{ id: string; bas: Nokta } | null>(null);
   /** Katlanan parçaya (sürüklemeden) tıklama: bırakılınca karşı taraf katlanır. */
   const flapTikRef = useRef<{ yeni: Sekil; nokta: Nokta } | null>(null);
@@ -461,9 +502,9 @@ export function CizimEditoruModal({
   const portSurukleRef = useRef<{ kaynak: BaglayiciUcu; bas: Nokta } | null>(null);
   /** Bağlayıcı aracında basış noktası (sürükle-bırak ile bağlamak için). */
   const baglayiciSurukleRef = useRef<{ nokta: Nokta; yeniKaynak: boolean } | null>(null);
-  /** Köşe/nokta tutamacı sürükleme; grafikte pencere sürükleme boyunca dondurulur. */
+  /** Köşe/nokta/kavis tutamacı sürükleme; grafikte pencere sürükleme boyunca dondurulur. */
   const noktaSurukleRef = useRef<{
-    sekilId: string; tur: "geo" | "grafik" | "katlama"; i: number; egri?: number;
+    sekilId: string; tur: "geo" | "grafik" | "grafikKavis" | "dogruKavis" | "katlama"; i: number; egri?: number;
     kat?: Pick<KatlamaTutamac, "tur" | "adim" | "uc">;
     pencere?: GrafikDuzeni;
     eskiPencere?: Pick<GrafikVerisi, "xMin" | "xMax" | "yMin" | "yMax" | "xAdim" | "yAdim">;
@@ -505,7 +546,7 @@ export function CizimEditoruModal({
     // tuvalOlcu bağımlılıkta OLMALI: <canvas width/height> değişince tarayıcı
     // tuvali siler; yeniden çizilmezse ölçü değişiminden sonra tuval boş kalır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sekiller, taslak, seciliIds, izgaraGoster, secimKutusu, hizalamaCizgileri, tuvalOlcu, uzerindekiId, portCizgisi, zoom, arac, baglayiciKaynakUcu]);
+  }, [sekiller, taslak, seciliIds, izgaraGoster, secimKutusu, hizalamaCizgileri, tuvalOlcu, uzerindekiId, portCizgisi, zoom, arac, baglayiciKaynakUcu, grafikCizKipi, grafikOnizlemeNokta, canliOlcu, silgiHedefId]);
 
   /**
    * Doğrudan etkileşim katmanı (seçim çerçevesinin üstünde): bağlantı portları
@@ -533,19 +574,36 @@ export function CizimEditoruModal({
     }
     if (arac === "sec") {
       for (const t of noktaTutamaclari()) {
-        // Katlama: çizgi uçları (D, E) turuncu, katlanan köşenin yeni yeri (A′) mavi.
-        const renk = t.tur === "katlama" && t.kat?.tur === "uc" ? "#ea580c" : "#2563eb";
+        // Katlama: çizgi uçları (D, E) turuncu; kavis bükme tutamacı mor; diğer köşeler mavi.
+        const kavisMi = t.tur === "grafikKavis" || t.tur === "dogruKavis";
+        const renk = kavisMi ? "#7c3aed" : t.tur === "katlama" && t.kat?.tur === "uc" ? "#ea580c" : "#2563eb";
+        const r = kavisMi ? 5.5 * b : 7 * b;
         ctx.beginPath();
-        ctx.arc(t.x, t.y, 7 * b, 0, Math.PI * 2);
+        ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
         ctx.fillStyle = "#ffffff";
         ctx.fill();
-        ctx.lineWidth = 2.5 * b;
+        ctx.lineWidth = (kavisMi ? 2 : 2.5) * b;
         ctx.strokeStyle = renk;
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(t.x, t.y, 2.5 * b, 0, Math.PI * 2);
+        ctx.arc(t.x, t.y, (kavisMi ? 2 : 2.5) * b, 0, Math.PI * 2);
         ctx.fillStyle = renk;
         ctx.fill();
+      }
+    }
+    if (arac === "silgi" && silgiHedefId) {
+      const hedef = sekiller.find((x) => x.id === silgiHedefId);
+      if (hedef && hedef.tur !== "baglayici") {
+        const k = sekilSinirlari(ctx, hedef);
+        ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2 * b;
+        ctx.setLineDash([5 * b, 4 * b]);
+        ctx.beginPath();
+        ctx.rect(k.x - 4 * b, k.y - 4 * b, k.w + 8 * b, k.h + 8 * b);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
     if (portCizgisi) {
@@ -575,6 +633,49 @@ export function CizimEditoruModal({
         ctx.fillStyle = "#2563eb";
         ctx.fill();
       }
+    }
+    if (grafikOnizlemeNokta) {
+      const gp = grafikOnizlemeNokta;
+      if (gp.onizleme) {
+        ctx.beginPath();
+        ctx.arc(gp.x, gp.y, 6 * b, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(37, 99, 235, 0.22)";
+        ctx.fill();
+        ctx.lineWidth = 2 * b;
+        ctx.strokeStyle = "#2563eb";
+        ctx.stroke();
+      }
+      const yazi = `(${sayiYaz(gp.veriX)}; ${sayiYaz(gp.veriY)})`;
+      ctx.font = `600 ${11 * b}px system-ui, -apple-system, sans-serif`;
+      const tw = ctx.measureText(yazi).width;
+      const pw = tw + 12 * b;
+      const ph = 20 * b;
+      const bx = Math.min(tuvalOlcu.w - pw - 4 * b, Math.max(4 * b, gp.x - pw / 2));
+      const by = Math.max(4 * b, gp.y - ph - 12 * b);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.beginPath();
+      ctx.rect(bx, by, pw, ph);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(yazi, bx + pw / 2, by + ph / 2);
+    }
+    if (canliOlcu) {
+      ctx.font = `600 ${11 * b}px system-ui, -apple-system, sans-serif`;
+      const tw = ctx.measureText(canliOlcu.metin).width;
+      const pw = tw + 14 * b;
+      const ph = 20 * b;
+      const bx = Math.min(tuvalOlcu.w - pw - 4 * b, Math.max(4 * b, canliOlcu.x - pw / 2));
+      const by = Math.max(4 * b, canliOlcu.y - ph - 12 * b);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.beginPath();
+      ctx.rect(bx, by, pw, ph);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(canliOlcu.metin, bx + pw / 2, by + ph / 2);
     }
     ctx.restore();
   }
@@ -629,11 +730,36 @@ export function CizimEditoruModal({
         katlaKipiAyarla(false); katlaCizgiRef.current = null; setPortCizgisi(null);
         return;
       }
+      if (e.key === "Escape" && grafikCizKipiRef.current) {
+        grafikCizKipiAyarla(false);
+        return;
+      }
       if (e.key === "Escape" && aracRef.current !== "sec") {
         setArac("sec"); setBaglayiciKaynakUcu(null); setPortCizgisi(null); setMetinNoktasi(null);
         return;
       }
       if (e.key === "Escape") { secimAyarla([]); setMetinNoktasi(null); return; }
+      // Tek tuşla hızlı araç geçişi (Ctrl/Meta/Alt yokken, balon/odak kipi kapalıyken).
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !balonAcikRef.current && !odakKipiRef.current) {
+        const kisayollar: Record<string, CizimAraci> = {
+          v: "sec",
+          l: "dogru",
+          p: "serbest",
+          r: "dikdortgen",
+          o: "elips",
+          t: "metin",
+          e: "silgi",
+        };
+        const yeniArac = kisayollar[e.key.toLowerCase()];
+        if (yeniArac) {
+          e.preventDefault();
+          grafikCizKipiAyarla(false);
+          setBaglayiciKaynakUcu(null);
+          setArac(yeniArac);
+          if (yeniArac !== "sec") secimAyarla([]);
+          return;
+        }
+      }
       if (seciliIdsRef.current.length && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         const ctx = canvasRef.current?.getContext("2d");
         if (!ctx) return;
@@ -979,7 +1105,7 @@ export function CizimEditoruModal({
     // bir belgeyle çalışan gruplama senaryosu düştü).
     let x = Math.min(Math.max((e.clientX - rect.left) * (tuvalOlcu.w / rect.width), 0), tuvalOlcu.w);
     let y = Math.min(Math.max((e.clientY - rect.top) * (tuvalOlcu.h / rect.height), 0), tuvalOlcu.h);
-    if (izgarayaYakala && arac !== "serbest") {
+    if (izgarayaYakala && arac !== "serbest" && !e.altKey) {
       x = Math.round(x / IZGARA_ARALIK) * IZGARA_ARALIK;
       y = Math.round(y / IZGARA_ARALIK) * IZGARA_ARALIK;
     }
@@ -1045,16 +1171,50 @@ export function CizimEditoruModal({
       tarihceyeKaydet();
       setSekiller((liste) => liste.map((x) => (x.id === s.id ? k : x)));
     }
+    grafikCizKipiAyarla(false);
     katlaKipiAyarla(true);
   }
 
-  /** Tek seçili şeklin doğrudan sürüklenebilir noktaları (üçgen köşesi, çember noktası, grafik köşesi). */
-  function noktaTutamaclari(): { tur: "geo" | "grafik" | "katlama"; i: number; egri?: number; x: number; y: number; kat?: Pick<KatlamaTutamac, "tur" | "adim" | "uc">; ad?: string }[] {
+  /** Seçili grafikte doğrudan tıklayarak nokta ekleme kipini açar/kapatır. */
+  function grafikCizBaslat() {
+    if (grafikCizKipiRef.current) { grafikCizKipiAyarla(false); return; }
+    const s = seciliIds.length === 1 ? sekillerRef.current.find((x) => x.id === seciliIds[0]) : undefined;
+    if (!s || s.tur !== "fizik" || s.nesne !== "grafik") return;
+    katlaKipiAyarla(false);
+    setArac("sec");
+    grafikCizKipiAyarla(true);
+  }
+
+  /** Seçili grafiğin ön değerlerini tek tıkla temizler ve doğrudan tıklayarak çizme kipini açar. */
+  function grafikDegerleriniTemizle() {
+    const s = seciliIds.length === 1 ? sekillerRef.current.find((x) => x.id === seciliIds[0]) : undefined;
+    if (!s || s.tur !== "fizik" || s.nesne !== "grafik" || !s.grafik) return;
+    tarihceyeKaydet();
+    const temiz = grafikDegerleriTemizle(s.grafik);
+    setSekiller((liste) => liste.map((x) => (x.id === s.id && x.tur === "fizik" ? { ...x, grafik: temiz } : x)));
+    setArac("sec");
+    grafikCizKipiAyarla(true);
+  }
+
+  /** Tek seçili şeklin doğrudan sürüklenebilir noktaları (üçgen köşesi, çember noktası, grafik köşesi, kavis tutamaçları). */
+  function noktaTutamaclari(): { tur: "geo" | "grafik" | "grafikKavis" | "dogruKavis" | "katlama"; i: number; egri?: number; x: number; y: number; kat?: Pick<KatlamaTutamac, "tur" | "adim" | "uc">; ad?: string }[] {
     if (seciliIds.length !== 1 || katlaKipiRef.current) return [];
     const s = sekillerRef.current.find((x) => x.id === seciliIds[0]);
-    if (!s || s.tur !== "fizik") return [];
+    if (!s) return [];
+    if (s.tur === "dogru" && Math.hypot(s.x2 - s.x1, s.y2 - s.y1) >= 24) {
+      const m = dogruKavisOrtasi(s);
+      const donus = s.donus ?? 0;
+      const ctx = canvasRef.current?.getContext("2d");
+      const dunya = ctx && Math.abs(donus) >= 0.01 ? noktaDondur(m, sekilMerkezi(ctx, s), donus) : m;
+      return [{ tur: "dogruKavis" as const, i: 0, x: dunya.x, y: dunya.y }];
+    }
+    if (s.tur !== "fizik") return [];
     if (s.nesne === "kagitKatlama") return katlamaTutamaclari(s).map((t, i) => ({ tur: "katlama" as const, i, kat: { tur: t.tur, adim: t.adim, uc: t.uc }, ad: t.ad, x: t.x, y: t.y }));
-    if (s.nesne === "grafik") return grafikNoktaTutamaclari(s).map((p) => ({ tur: "grafik" as const, i: p.nokta, egri: p.egri, x: p.x, y: p.y }));
+    if (s.nesne === "grafik") {
+      const koseler = grafikNoktaTutamaclari(s).map((p) => ({ tur: "grafik" as const, i: p.nokta, egri: p.egri, x: p.x, y: p.y }));
+      const kavisler = grafikKavisTutamaclari(s).map((k) => ({ tur: "grafikKavis" as const, i: k.segment, egri: k.egri, x: k.x, y: k.y }));
+      return [...koseler, ...kavisler];
+    }
     if (geometriNesnesiMi(s)) {
       // Düzgün çokgende köşe taşınmaz (düzgünlük bozulur): tutamaç gösterilmez.
       return geometriKoseleri(s)
@@ -1070,9 +1230,46 @@ export function CizimEditoruModal({
     const liste = sekillerRef.current;
     const secili = seciliIds.length === 1 ? liste.find((x) => x.id === seciliIds[0]) : undefined;
     const vurulan = enUstVurulan(ctx, liste, nokta, zoom);
+    // Seçili şeklin mor kavis tutamacına çift tık → kavisi düzelt (sıfırla).
+    if (secili?.tur === "dogru" && secili.kavis) {
+      const m = dogruKavisOrtasi(secili);
+      const dunya = Math.abs(secili.donus ?? 0) >= 0.01 ? noktaDondur(m, sekilMerkezi(ctx, secili), secili.donus ?? 0) : m;
+      if (Math.hypot(dunya.x - nokta.x, dunya.y - nokta.y) <= portYaricapi()) {
+        tarihceyeKaydet();
+        setSekiller((l) => l.map((x) => {
+          if (x.id !== secili.id || x.tur !== "dogru") return x;
+          const { kavis: _k, ...geri } = x;
+          return geri;
+        }));
+        return true;
+      }
+    }
+    if (secili?.tur === "fizik" && secili.nesne === "grafik" && secili.grafik) {
+      const kv = grafikKavisTutamaclari(secili).find((k) => Math.hypot(k.x - nokta.x, k.y - nokta.y) <= portYaricapi());
+      if (kv && Math.abs(kv.kavis) > 1e-6) {
+        tarihceyeKaydet();
+        const g = secili.grafik;
+        const yeniEgriler = g.egriler.map((eg, ei) => {
+          if (ei !== kv.egri || eg.tur !== "noktalar" || !eg.kavis) return eg;
+          const k2 = eg.kavis.map((v, si) => (si === kv.segment ? 0 : v));
+          if (k2.every((v) => Math.abs(v) <= 1e-6)) { const { kavis: _k, ...geri } = eg; return geri; }
+          return { ...eg, kavis: k2 };
+        });
+        setSekiller((l) => l.map((x) => (x.id === secili.id && x.tur === "fizik" ? { ...x, grafik: { ...g, egriler: yeniEgriler } } : x)));
+        return true;
+      }
+    }
     // Seçili geometri şeklinin köşe/kenarı, kutusunun içinde olmasa da önce denenir.
     const adaylar = [secili, vurulan].filter((x): x is Sekil => !!x);
     for (const s of adaylar) {
+      if (s.tur === "fizik" && s.nesne === "grafik") {
+        const nt = grafikNoktaTutamaclari(s).find((t) => Math.hypot(t.x - nokta.x, t.y - nokta.y) <= portYaricapi());
+        if (nt) {
+          secimAyarla([s.id]);
+          balonAc({ tur: "grafikNokta", sekilId: s.id, egri: nt.egri, nokta: nt.nokta }, nokta);
+          return true;
+        }
+      }
       if (s.tur !== "fizik" || !geometriNesnesiMi(s)) continue;
       const parca = geometriEnYakinKenarVeyaKose(s, nokta, tol);
       if (parca) {
@@ -1082,6 +1279,12 @@ export function CizimEditoruModal({
       }
     }
     if (!vurulan) return false;
+    if (vurulan.tur === "fizik" && vurulan.nesne === "grafik") {
+      secimAyarla([vurulan.id]);
+      setSagPanelAcik(true);
+      balonAc({ tur: "grafik", sekilId: vurulan.id }, nokta);
+      return true;
+    }
     if (vurulan.tur === "metin") {
       secimAyarla([vurulan.id]);
       setMetinDuzenlenenId(vurulan.id);
@@ -1177,20 +1380,39 @@ export function CizimEditoruModal({
         return;
       }
       if (cift && ciftTiklamaIsle(ctx, nokta)) return;
-      // DOĞRUDAN NOKTA TUTAMAÇLARI (üçgen köşesi, çember noktası, grafik köşesi).
+      // DOĞRUDAN NOKTA / KAVİS TUTAMAÇLARI (üçgen köşesi, çember noktası, grafik köşesi, parabol/doğru kavisi).
       const nt = noktaTutamaclari().find((t) => Math.hypot(t.x - nokta.x, t.y - nokta.y) <= portYaricapi());
       if (nt && seciliId) {
         const s0 = sekiller.find((x) => x.id === seciliId);
+        if (s0 && nt.tur === "dogruKavis" && s0.tur === "dogru") {
+          islemOncesiRef.current = sekiller;
+          islemDegistiRef.current = false;
+          noktaSurukleRef.current = { sekilId: s0.id, tur: "dogruKavis", i: 0 };
+          return;
+        }
         if (s0 && s0.tur === "fizik") {
           islemOncesiRef.current = sekiller;
           islemDegistiRef.current = false;
-          const pencere = nt.tur === "grafik" && s0.grafik ? grafikPenceresi(s0, s0.grafik) : undefined;
+          const pencere = (nt.tur === "grafik" || nt.tur === "grafikKavis") && s0.grafik ? grafikPenceresi(s0, s0.grafik) : undefined;
           const g = s0.grafik;
           noktaSurukleRef.current = {
             sekilId: s0.id, tur: nt.tur, i: nt.i, egri: nt.egri, kat: nt.kat, pencere,
             eskiPencere: g ? { xMin: g.xMin, xMax: g.xMax, yMin: g.yMin, yMax: g.yMax, xAdim: g.xAdim, yAdim: g.yAdim } : undefined,
           };
           return;
+        }
+      }
+      // GRAFİKTE TIKLAYARAK ÇİZ KİPİ: seçili grafiğin içine tıklanan yere köşe noktası eklenir.
+      if (grafikCizKipiRef.current && seciliId) {
+        const hedef = sekiller.find((x) => x.id === seciliId);
+        if (hedef && hedef.tur === "fizik" && hedef.nesne === "grafik") {
+          const g = grafikNoktaEkle(hedef, nokta, undefined, { serbest: e.altKey });
+          if (g) {
+            tarihceyeKaydet();
+            setSekiller((liste) => liste.map((x) => (x.id === hedef.id && x.tur === "fizik" ? { ...x, grafik: g } : x)));
+            return;
+          }
+          grafikCizKipiAyarla(false);
         }
       }
       if (seciliIds.length > 1) {
@@ -1309,11 +1531,13 @@ export function CizimEditoruModal({
     }
 
     cizimBaslangici.current = nokta;
+    const renkEk = cizimRenk ? { renk: cizimRenk } : {};
+    const dolguEk = cizimDolgu ? { dolgu: cizimDolgu } : {};
     const yeniTaslak: CizilenTaslak =
       arac === "serbest"
-        ? { id: "taslak", tur: "serbest", kalinlik, cizgiTipi, noktalar: [nokta] }
+        ? { id: "taslak", tur: "serbest", kalinlik, cizgiTipi, ...renkEk, noktalar: [nokta] }
         : arac === "dogru" || arac === "ok"
-          ? { id: "taslak", tur: "dogru", kalinlik, cizgiTipi, okUcu: arac === "ok" ? "son" : "yok", x1: nokta.x, y1: nokta.y, x2: nokta.x, y2: nokta.y }
+          ? { id: "taslak", tur: "dogru", kalinlik, cizgiTipi, ...renkEk, okUcu: arac === "ok" ? "son" : dogruOkUcu, x1: nokta.x, y1: nokta.y, x2: nokta.x, y2: nokta.y }
           : arac === "ucgen"
             ? {
                 id: "taslak",
@@ -1321,6 +1545,8 @@ export function CizimEditoruModal({
                 kalinlik,
                 cizgiTipi,
                 tarama,
+                ...renkEk,
+                ...dolguEk,
                 ...ucgenNoktalari({ x: nokta.x, y: nokta.y, w: 0, h: 0 }),
               }
             : arac === "cokgen"
@@ -1330,6 +1556,8 @@ export function CizimEditoruModal({
                   kalinlik,
                   cizgiTipi,
                   tarama,
+                  ...renkEk,
+                  ...dolguEk,
                   noktalar: cokgenNoktalariUret({ x: nokta.x, y: nokta.y, w: 0, h: 0 }, cokgenKenar),
                 }
               : arac === "dalga"
@@ -1338,9 +1566,10 @@ export function CizimEditoruModal({
                     tur: "dalga",
                     kalinlik,
                     cizgiTipi,
+                    ...renkEk,
                     noktalar: dalgaNoktalariUret({ x: nokta.x, y: nokta.y, w: 0, h: 0 }, dalgaSayisi),
                   }
-                : { id: "taslak", tur: arac, kalinlik, cizgiTipi, tarama, x: nokta.x, y: nokta.y, w: 0, h: 0 };
+                : { id: "taslak", tur: arac, kalinlik, cizgiTipi, tarama, ...renkEk, ...dolguEk, x: nokta.x, y: nokta.y, w: 0, h: 0 };
     taslakRef.current = yeniTaslak;
     setTaslak(yeniTaslak);
   }
@@ -1375,13 +1604,27 @@ export function CizimEditoruModal({
       uzerindekiniGuncelle(nokta, "sekilId" in portSurukleRef.current.kaynak ? portSurukleRef.current.kaynak.sekilId : undefined);
       return;
     }
-    // Köşe / nokta tutamacı sürükleniyor.
+    // Köşe / nokta / kavis tutamacı sürükleniyor.
     if (noktaSurukleRef.current) {
       const ns = noktaSurukleRef.current;
       const s0 = sekillerRef.current.find((x) => x.id === ns.sekilId);
-      if (!s0 || s0.tur !== "fizik") return;
+      if (!s0) return;
       let yeni: Sekil = s0;
-      if (ns.tur === "geo") {
+      if (ns.tur === "dogruKavis" && s0.tur === "dogru") {
+        const ctx = canvasRef.current?.getContext("2d");
+        const yerelNokta = ctx && Math.abs(s0.donus ?? 0) >= 0.01 ? noktaYerel(ctx, s0, nokta) : nokta;
+        const yeniKavis = dogruKavisHesapla(s0, yerelNokta);
+        if (yeniKavis) {
+          yeni = { ...s0, kavis: yeniKavis };
+          setCanliOlcu({ x: nokta.x, y: nokta.y, metin: "Kavis (çift tıkla düzelt)" });
+        } else {
+          const { kavis: _k, ...geri } = s0;
+          yeni = geri;
+          setCanliOlcu({ x: nokta.x, y: nokta.y, metin: "Düz" });
+        }
+      } else if (s0.tur !== "fizik") {
+        return;
+      } else if (ns.tur === "geo") {
         // Köşe kutu dışına çıkarsa kutu da büyür (seçim çerçevesi köşeyi kapsasın).
         const tasinan = geometriKoseTasiSekil(s0, ns.i, nokta);
         if (tasinan) yeni = tasinan;
@@ -1393,8 +1636,21 @@ export function CizimEditoruModal({
         // Pencere sürükleme boyunca dondurulur: yoksa nokta değiştikçe eksenler
         // yeniden ölçeklenir ve köşe imlecin altından kaçar.
         const sabit = { ...s0, grafik: s0.grafik ? { ...s0.grafik, xMin: p.xMin, xMax: p.xMax, yMin: p.yMin, yMax: p.yMax, xAdim: p.xAdim, yAdim: p.yAdim } : s0.grafik };
-        const g = grafikNoktaTasi(sabit, ns.egri, ns.i, nokta, p);
-        if (g) yeni = { ...sabit, grafik: g };
+        const g = grafikNoktaTasi(sabit, ns.egri, ns.i, nokta, p, { serbest: e.altKey });
+        if (g) {
+          yeni = { ...sabit, grafik: g };
+          const t = grafikNoktaTutamaclari(yeni, p).find((q) => q.egri === ns.egri && q.nokta === ns.i);
+          if (t) setGrafikOnizlemeNokta({ x: t.x, y: t.y, veriX: t.veriX, veriY: t.veriY });
+        }
+      } else if (ns.tur === "grafikKavis" && ns.pencere && ns.egri !== undefined) {
+        const p = ns.pencere;
+        const sabit = { ...s0, grafik: s0.grafik ? { ...s0.grafik, xMin: p.xMin, xMax: p.xMax, yMin: p.yMin, yMax: p.yMax, xAdim: p.xAdim, yAdim: p.yAdim } : s0.grafik };
+        const g = grafikKavisTasi(sabit, ns.egri, ns.i, nokta, p, { serbest: e.altKey });
+        if (g) {
+          yeni = { ...sabit, grafik: g };
+          const kv = grafikKavisTutamaclari(yeni, p).find((q) => q.egri === ns.egri && q.segment === ns.i);
+          if (kv) setCanliOlcu({ x: kv.x, y: kv.y, metin: Math.abs(kv.kavis) < 1e-6 ? "Düz doğru" : `Parabol (${kv.kavis > 0 ? "+" : ""}${sayiYaz(kv.kavis)})` });
+        }
       }
       if (yeni === s0) return;
       if (!islemDegistiRef.current) {
@@ -1411,6 +1667,24 @@ export function CizimEditoruModal({
 
     if (arac === "sec" && !surukleBaslangici.current && !boyutlandirmaBaslangici.current
       && !grupDondurmeBaslangici.current && !secimKutusuBaslangiciRef.current) {
+      if (grafikCizKipiRef.current && seciliIds.length === 1) {
+        const hedef = sekillerRef.current.find((x) => x.id === seciliIds[0]);
+        if (hedef && hedef.tur === "fizik" && hedef.nesne === "grafik" && hedef.grafik) {
+          const penc = grafikPenceresi(hedef, hedef.grafik);
+          const pt = grafikDunyaNoktasi(hedef, nokta, penc, { serbest: e.altKey, sinirla: true });
+          if (pt) {
+            const yerel = {
+              x: hedef.x + ((pt.x - penc.xMin) / (penc.xMax - penc.xMin)) * hedef.w,
+              y: hedef.y + hedef.h - ((pt.y - penc.yMin) / (penc.yMax - penc.yMin)) * hedef.h,
+            };
+            const dunyaP = fizikYereldenDunyaya(hedef, yerel);
+            setGrafikOnizlemeNokta({ x: dunyaP.x, y: dunyaP.y, veriX: pt.x, veriY: pt.y, onizleme: true });
+            e.currentTarget.style.cursor = "crosshair";
+            return;
+          }
+          setGrafikOnizlemeNokta(null);
+        }
+      }
       const ctx = canvasRef.current?.getContext("2d");
       if (ctx) {
         const noktaTutamacinda = noktaTutamaclari().some((t) => Math.hypot(t.x - nokta.x, t.y - nokta.y) <= portYaricapi());
@@ -1422,15 +1696,23 @@ export function CizimEditoruModal({
       }
     }
 
-    if (arac === "silgi" && silgiAktifRef.current) {
+    if (arac === "silgi") {
       const ctx = canvasRef.current?.getContext("2d");
       if (!ctx) return;
       const vurulan = enUstVurulan(ctx, sekillerRef.current, nokta, zoom);
-      if (vurulan) setSekiller((liste) => {
-        const yeni = yetimBaglayicilariAt(liste.filter((s) => s.id !== vurulan.id));
-        sekillerRef.current = yeni;
-        return yeni;
-      });
+      if (silgiAktifRef.current) {
+        if (vurulan) {
+          setSilgiHedefId(null);
+          setSekiller((liste) => {
+            const yeni = yetimBaglayicilariAt(liste.filter((s) => s.id !== vurulan.id));
+            sekillerRef.current = yeni;
+            return yeni;
+          });
+        }
+      } else {
+        const id = vurulan?.id ?? null;
+        if (id !== silgiHedefId) setSilgiHedefId(id);
+      }
       return;
     }
 
@@ -1468,6 +1750,7 @@ export function CizimEditoruModal({
         let donus = (orijinal.donus ?? 0) + aci - (baslangicAci ?? aci);
         if (e.shiftKey) donus = Math.round(donus / 15) * 15;
         guncellenmis = { ...orijinal, donus } as Sekil;
+        setCanliOlcu({ x: nokta.x, y: nokta.y, metin: `${Math.round(((donus % 360) + 360) % 360)}°` });
         setHizalamaCizgileri({ dikey: [], yatay: [] });
         aktifHizalamaXRef.current = null;
         aktifHizalamaYRef.current = null;
@@ -1490,8 +1773,9 @@ export function CizimEditoruModal({
         // hizalamaKilitliEslestir tek-değerli (HizalamaAday | null) çalışır;
         // paylaşılan kilit ref'i burada .aday ile açılıp kenarIndex 0 ile
         // (nokta yolunda anlamsız) geri sarılır.
-        const xEslesen = hizalamaKilitliEslestir(nokta.x, xAdaylarEtkin, aktifHizalamaXRef.current?.aday ?? null, esik);
-        const yEslesen = hizalamaKilitliEslestir(nokta.y, yAdaylarEtkin, aktifHizalamaYRef.current?.aday ?? null, esik);
+        // Alt basılıysa hizalama/yapışma geçici kapanır (tam serbest ince ayar).
+        const xEslesen = e.altKey ? null : hizalamaKilitliEslestir(nokta.x, xAdaylarEtkin, aktifHizalamaXRef.current?.aday ?? null, esik);
+        const yEslesen = e.altKey ? null : hizalamaKilitliEslestir(nokta.y, yAdaylarEtkin, aktifHizalamaYRef.current?.aday ?? null, esik);
         aktifHizalamaXRef.current = xEslesen ? { aday: xEslesen, kenarIndex: 0 } : null;
         aktifHizalamaYRef.current = yEslesen ? { aday: yEslesen, kenarIndex: 0 } : null;
         const hizaliNokta = { x: xEslesen?.deger ?? nokta.x, y: yEslesen?.deger ?? nokta.y };
@@ -1537,8 +1821,8 @@ export function CizimEditoruModal({
       susturulmusTemizle(susturulmusYRef.current, kenarY, cikisEsigi);
       const xAdaylarEtkin = xAdaylar.filter((a) => !susturulmusXRef.current.has(a.deger));
       const yAdaylarEtkin = yAdaylar.filter((a) => !susturulmusYRef.current.has(a.deger));
-      const xEslesme = hizalamaKilitliEslestirKenar(kenarX, xAdaylarEtkin, aktifHizalamaXRef.current, esik);
-      const yEslesme = hizalamaKilitliEslestirKenar(kenarY, yAdaylarEtkin, aktifHizalamaYRef.current, esik);
+      const xEslesme = e.altKey ? null : hizalamaKilitliEslestirKenar(kenarX, xAdaylarEtkin, aktifHizalamaXRef.current, esik);
+      const yEslesme = e.altKey ? null : hizalamaKilitliEslestirKenar(kenarY, yAdaylarEtkin, aktifHizalamaYRef.current, esik);
       aktifHizalamaXRef.current = xEslesme ? { aday: xEslesme.hedef, kenarIndex: xEslesme.kenarIndex } : null;
       aktifHizalamaYRef.current = yEslesme ? { aday: yEslesme.hedef, kenarIndex: yEslesme.kenarIndex } : null;
       const dxDuzelt = xEslesme ? xEslesme.hedef.deger - xEslesme.kenarDegeri : 0;
@@ -1575,17 +1859,45 @@ export function CizimEditoruModal({
       guncelTaslak.tur === "serbest"
         ? (() => {
             const son = guncelTaslak.noktalar[guncelTaslak.noktalar.length - 1];
-            if (son && Math.hypot(nokta.x - son.x, nokta.y - son.y) < 1.8) return guncelTaslak;
-            return { ...guncelTaslak, noktalar: [...guncelTaslak.noktalar, nokta] };
+            if (son && Math.hypot(nokta.x - son.x, nokta.y - son.y) < 3) return guncelTaslak;
+            const sonrakiNoktalar = [...guncelTaslak.noktalar, nokta];
+            if (bekletmeRef.current !== null) { window.clearTimeout(bekletmeRef.current); bekletmeRef.current = null; }
+            if (serbestYumusatma) {
+              bekletmeRef.current = window.setTimeout(() => {
+                bekletmeRef.current = null;
+                const mevcut = taslakRef.current;
+                if (!mevcut || mevcut.tur !== "serbest") return;
+                const taninan = serbestSekilTani(mevcut.noktalar);
+                if (!taninan) return;
+                const renkEk = mevcut.renk ? { renk: mevcut.renk } : {};
+                const donusen: CizilenTaslak =
+                  taninan.tur === "dogru"
+                    ? { id: "taslak", tur: "dogru", kalinlik: mevcut.kalinlik, cizgiTipi: mevcut.cizgiTipi, ...renkEk, okUcu: "yok", x1: taninan.x1, y1: taninan.y1, x2: taninan.x2, y2: taninan.y2 }
+                    : { id: "taslak", tur: "elips", kalinlik: mevcut.kalinlik, cizgiTipi: mevcut.cizgiTipi, ...renkEk, tarama, x: taninan.x, y: taninan.y, w: taninan.w, h: taninan.h };
+                taslakRef.current = donusen;
+                setTaslak(donusen);
+                kisaBildirimGoster(taninan.tur === "dogru" ? "✓ Düz çizgiye oturtuldu" : "✓ Düzgün daireye oturtuldu");
+              }, 450);
+            }
+            return { ...guncelTaslak, noktalar: sonrakiNoktalar };
           })()
         : guncelTaslak.tur === "dogru"
           ? (() => {
-              if (!e.shiftKey) return { ...guncelTaslak, x2: nokta.x, y2: nokta.y };
-              const dx = nokta.x - basl.x;
-              const dy = nokta.y - basl.y;
-              const uzunluk = Math.hypot(dx, dy);
-              const aci = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
-              return { ...guncelTaslak, x2: basl.x + Math.cos(aci) * uzunluk, y2: basl.y + Math.sin(aci) * uzunluk };
+              let x2 = nokta.x, y2 = nokta.y;
+              if (e.shiftKey) {
+                const dx = nokta.x - basl.x;
+                const dy = nokta.y - basl.y;
+                const uzunluk = Math.hypot(dx, dy);
+                const aci = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+                x2 = basl.x + Math.cos(aci) * uzunluk;
+                y2 = basl.y + Math.sin(aci) * uzunluk;
+              }
+              const boy = Math.round(Math.hypot(x2 - basl.x, y2 - basl.y));
+              if (boy >= 8) {
+                const derece = Math.round((-Math.atan2(y2 - basl.y, x2 - basl.x) * 180) / Math.PI);
+                setCanliOlcu({ x: (basl.x + x2) / 2, y: (basl.y + y2) / 2, metin: `${derece}° · ${boy} px` });
+              }
+              return { ...guncelTaslak, x2, y2 };
             })()
           : guncelTaslak.tur === "ucgen"
             ? {
@@ -1626,6 +1938,9 @@ export function CizimEditoruModal({
                       w = (w < 0 ? -1 : 1) * boyut;
                       h = (h < 0 ? -1 : 1) * boyut;
                     }
+                    if (Math.abs(w) >= 8 || Math.abs(h) >= 8) {
+                      setCanliOlcu({ x: basl.x + w / 2, y: basl.y + h / 2, metin: `${Math.round(Math.abs(w))} × ${Math.round(Math.abs(h))} px` });
+                    }
                     return { ...guncelTaslak, x: basl.x, y: basl.y, w, h };
                   })();
     taslakRef.current = yeniTaslak;
@@ -1634,6 +1949,8 @@ export function CizimEditoruModal({
 
   function isaretciYukari(e?: PointerEvent<HTMLCanvasElement>) {
     setIsaretciBasili(false);
+    setCanliOlcu(null);
+    if (bekletmeRef.current !== null) { window.clearTimeout(bekletmeRef.current); bekletmeRef.current = null; }
     // Katla kipi: çekilen çizgiyle kâğıdı katla.
     const kc = katlaCizgiRef.current;
     if (kc) {
@@ -1680,8 +1997,9 @@ export function CizimEditoruModal({
     if (noktaSurukleRef.current) {
       const ns = noktaSurukleRef.current;
       noktaSurukleRef.current = null;
+      setGrafikOnizlemeNokta(null);
       // Grafik: dondurulan pencere eski hâline (çoğu zaman otomatik) döner.
-      if (ns.tur === "grafik" && ns.eskiPencere && islemDegistiRef.current) {
+      if ((ns.tur === "grafik" || ns.tur === "grafikKavis") && ns.eskiPencere && islemDegistiRef.current) {
         const eski = ns.eskiPencere;
         setSekiller((liste) => liste.map((x) => {
           if (x.id !== ns.sekilId || x.tur !== "fizik" || !x.grafik) return x;
@@ -1764,22 +2082,31 @@ export function CizimEditoruModal({
       setTaslak(null);
       return;
     }
+    const yumusak = hazir.tur === "serbest" && serbestYumusatma
+      ? { ...hazir, noktalar: serbestYumusat(hazir.noktalar) }
+      : hazir;
     tarihceyeKaydet();
-    const yeni: Sekil = { ...hazir, id: sekilId() };
+    const yeni: Sekil = { ...yumusak, id: sekilId() };
     setSekiller((mevcut) => [...mevcut, yeni]);
+    setTaslak(null);
+    // Serbest çizgi her zaman sürekli kalır (kalem gibi art arda çizilebilsin);
+    // diğer araçlarda "Sürekli çiz" (aracKilidi) açıksa araç bırakılmaz, kapalıysa
+    // yeni şekli hemen taşıyabilmek için Seç'e dönülür.
+    if (arac === "serbest" || aracKilidi) return;
     // setTimeout: secimAyarla, henüz bu render'a girmemiş `sekillerRef.current`
     // üzerinden filtreleme yapıyor — senkron çağrılırsa yeni eklenen şekil o
     // ref'te bulunamayıp seçim sessizce boşa düşüyordu (bkz. çoğalt/şablon
     // fonksiyonlarındaki aynı setTimeout deseni).
     window.setTimeout(() => secimAyarla([yeni.id]), 0);
-    setTaslak(null);
-    // Çizim bitince Seç'e dönülür: öğretmen yeni şekli hemen taşıyabilsin,
-    // "Seç"e tıklamak zorunda kalmasın.
     setArac("sec");
   }
 
   function isaretciIptal() {
     setIsaretciBasili(false);
+    setCanliOlcu(null);
+    setSilgiHedefId(null);
+    setGrafikOnizlemeNokta(null);
+    if (bekletmeRef.current !== null) { window.clearTimeout(bekletmeRef.current); bekletmeRef.current = null; }
     katlaCizgiRef.current = null;
     flapTikRef.current = null;
     portSurukleRef.current = null;
@@ -2194,10 +2521,21 @@ export function CizimEditoruModal({
         ? { ...s, metin, punto: metinPunto, satirAraligi: metinSatirAraligi } : s));
       secimAyarla([metinDuzenlenenId]);
     } else {
-      const yeni: Sekil = { id: sekilId(), tur: "metin", metin, punto: metinPunto, satirAraligi: metinSatirAraligi, x: metinNoktasi.x, y: metinNoktasi.y };
+      const yeni: Sekil = {
+        id: sekilId(),
+        tur: "metin",
+        metin,
+        punto: metinPunto,
+        satirAraligi: metinSatirAraligi,
+        ...(cizimRenk ? { renk: cizimRenk } : {}),
+        x: metinNoktasi.x,
+        y: metinNoktasi.y,
+      };
       setSekiller((mevcut) => [...mevcut, yeni]);
-      window.setTimeout(() => secimAyarla([yeni.id]), 0);
-      setArac("sec");
+      if (!aracKilidi) {
+        window.setTimeout(() => secimAyarla([yeni.id]), 0);
+        setArac("sec");
+      }
     }
     setMetinNoktasi(null);
     setMetinDeger("");
@@ -2436,6 +2774,9 @@ export function CizimEditoruModal({
       onDondur: s.tur !== "baglayici" && !veriNesnesi ? () => seciliyeUygula(sekilDondur90) : undefined,
       onKatla: katlanabilirMi(s) ? katlaBaslat : undefined,
       katlaAktif: katlaKipi,
+      onGrafikCiz: s.tur === "fizik" && s.nesne === "grafik" ? grafikCizBaslat : undefined,
+      grafikCizAktif: grafikCizKipi,
+      onGrafikTemizle: s.tur === "fizik" && s.nesne === "grafik" && (s.grafik?.egriler.length ?? 0) > 0 ? grafikDegerleriniTemizle : undefined,
     };
   })();
 
@@ -2470,6 +2811,7 @@ export function CizimEditoruModal({
         data-arac={a}
         onClick={() => {
           setDigerAraclarAcik(false);
+          grafikCizKipiAyarla(false);
           if (a === "baglayici") {
             // Aynı araca tekrar tıklamak bırakır (Seç'e döner).
             if (aktif) { setArac("sec"); setBaglayiciKaynakUcu(null); return; }
@@ -2478,8 +2820,15 @@ export function CizimEditoruModal({
           setArac(a);
           if (a !== "sec") secimAyarla([]);
         }}
-        className={`flex h-12 min-w-[44px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold leading-none transition xl:min-w-[58px] ${
-          aktif ? "bg-brand-100 text-brand-700 ring-1 ring-brand-300" : "text-slate-600 hover:bg-slate-100"
+        onDoubleClick={() => {
+          if (a !== "sec" && a !== "silgi" && a !== "baglayici" && a !== "serbest") {
+            setArac(a);
+            setAracKilidi(true);
+            secimAyarla([]);
+          }
+        }}
+        className={`flex h-10 min-w-[40px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold leading-none transition duration-150 xl:min-w-[54px] ${
+          aktif ? "bg-white text-brand-700 shadow-sm ring-1 ring-slate-200/80" : "text-slate-600 hover:bg-white/70 hover:text-slate-800"
         }`}
       >
         <Icon size={19} />
@@ -2489,11 +2838,11 @@ export function CizimEditoruModal({
   };
 
   const aracIpucu: Partial<Record<CizimAraci, string>> = {
-    dogru: "Sürükleyerek çizin (Shift: yatay/dikey/45°). Bitince Seç'e dönülür.",
-    dikdortgen: "Sürükleyerek çizin (Shift: kare). Bitince Seç'e dönülür.",
-    elips: "Sürükleyerek çizin (Shift: daire). Bitince Seç'e dönülür.",
+    dogru: "Sürükleyerek çizin (Shift: yatay/dikey/45°).",
+    dikdortgen: "Sürükleyerek çizin (Shift: kare).",
+    elips: "Sürükleyerek çizin (Shift: daire).",
     ucgen: "Sürükleyerek çizin; sonra köşeleri tek tek sürükleyin.",
-    serbest: "Basılı tutup çizin. Bitince Seç'e dönülür.",
+    serbest: "Kalem kipi açık: art arda serbestçe çizin (Esc ile bitirin).",
     metin: "Yazının başlayacağı yere tıklayın.",
     silgi: "Silmek istediğiniz şekillerin üstünden geçin.",
   };
@@ -2506,42 +2855,35 @@ export function CizimEditoruModal({
       tamYukseklik
       // Escape modalı KAPATMAZ: odak kipindeyken önce şeritleri geri getirir,
       // bir araç seçiliyken önce aracı bırakır (Seç'e döner), balon açıkken balonu kapatır.
-      kapanabilir={!odakKipi && arac === "sec" && !balon && !sablonKaydiAcik && !temizleOnayi && !kapatma.onayAcik && !silinecekSablon && !denklemKutusuId && !dizmeOnayi}
+      kapanabilir={!odakKipi && arac === "sec" && !grafikCizKipi && !balon && !sablonKaydiAcik && !temizleOnayi && !kapatma.onayAcik && !silinecekSablon && !denklemKutusuId && !dizmeOnayi}
     >
-      {/* ÜST ARAÇ ÇUBUĞU: kütüphane anahtarı · temel çizim araçları · geri/ileri · görünüm · daha fazla. */}
+      {/* ÜST ARAÇ ÇUBUĞU: tek satır yumuşak kapsüller (zoom tuvalin sağ altına taşındı). */}
       {!odakKipi && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 pb-2" role="toolbar" aria-label="Çizim araçları" data-arac-cubugu>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 pb-2" role="toolbar" aria-label="Çizim araçları" data-arac-cubugu>
           <button
             type="button"
             aria-pressed={solAcik}
             aria-label="Şekil kütüphanesi"
             title="Şekil ve şablon kütüphanesi"
             onClick={() => { solOtomatikKapandiRef.current = false; setSolAcik((v) => !v); }}
-            className={`flex h-12 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold transition ${solAcik ? "bg-brand-600 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
+            className={`flex h-11 shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-sm font-bold transition duration-150 ${solAcik ? "bg-brand-600 text-white shadow-sm" : "bg-brand-50 text-brand-700 ring-1 ring-brand-200/70 hover:bg-brand-100"}`}
           >
-            <BookOpen size={18} /> <span className="max-md:sr-only">Şekiller</span>
+            <BookOpen size={17} /> <span className="max-md:sr-only">Şekiller</span>
           </button>
-          <span className="mx-1 h-8 w-px shrink-0 bg-slate-200" />
-          {ARAC_TANIMLARI.map((t) => aracDugmesi(t.arac))}
-          <span className="mx-1 h-8 w-px shrink-0 bg-slate-200" />
-          <button type="button" title={`Geri al (${kisayol("Ctrl+Z")})`} aria-label="Geri al" disabled={gecmisSayisi === 0} onClick={geriAl}
-            className="flex h-12 min-w-[44px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-35">
-            <Undo2 size={19} /><span className="max-xl:sr-only">Geri al</span>
-          </button>
-          <button type="button" title={`İleri al (${kisayol("Ctrl+Y")})`} aria-label="İleri al" disabled={ileriSayisi === 0} onClick={ileriAl}
-            className="flex h-12 min-w-[44px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-35">
-            <Redo2 size={19} /><span className="max-xl:sr-only">İleri al</span>
-          </button>
-          <span className="flex-1" />
-          <div className="inline-flex h-11 shrink-0 items-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200">
-            {/* Alt sınır %25: büyük tuvalde (1920×1200) %50'de bile ekrana sığmıyor. */}
-            <button type="button" title="Uzaklaştır" aria-label="Uzaklaştır" onClick={() => { zoomElleRef.current = true; setZoom((v) => Math.max(25, v - 25)); }} className="flex h-11 w-10 items-center justify-center hover:bg-slate-50"><ZoomOut size={16} /></button>
-            <button type="button" title="%100" onClick={() => { zoomElleRef.current = true; setZoom(100); }} className="h-11 min-w-12 border-x border-slate-100 px-1.5 text-xs font-semibold">%{zoom}</button>
-            <button type="button" title="Yakınlaştır" aria-label="Yakınlaştır" onClick={() => { zoomElleRef.current = true; setZoom((v) => Math.min(200, v + 25)); }} className="flex h-11 w-10 items-center justify-center hover:bg-slate-50"><ZoomIn size={16} /></button>
-            <button type="button" title="Tuvalin tamamı pencereye sığacak orana geç" onClick={pencereyeSigdir} className="flex h-11 items-center gap-1 border-l border-slate-100 px-2 text-xs font-semibold hover:bg-slate-50">
-              <Maximize2 size={14} /> <span className="max-lg:sr-only">Sığdır</span>
+          <div className="inline-flex min-w-0 flex-wrap items-center gap-0.5 rounded-2xl bg-slate-100/80 p-1 ring-1 ring-slate-200/60">
+            {ARAC_TANIMLARI.map((t) => aracDugmesi(t.arac))}
+          </div>
+          <div className="inline-flex shrink-0 items-center gap-0.5 rounded-2xl bg-slate-100/80 p-1 ring-1 ring-slate-200/60">
+            <button type="button" title={`Geri al (${kisayol("Ctrl+Z")})`} aria-label="Geri al" disabled={gecmisSayisi === 0} onClick={geriAl}
+              className="flex h-10 min-w-[40px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold text-slate-600 transition hover:bg-white hover:shadow-sm disabled:opacity-35">
+              <Undo2 size={18} /><span className="max-xl:sr-only">Geri al</span>
+            </button>
+            <button type="button" title={`İleri al (${kisayol("Ctrl+Y")})`} aria-label="İleri al" disabled={ileriSayisi === 0} onClick={ileriAl}
+              className="flex h-10 min-w-[40px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold text-slate-600 transition hover:bg-white hover:shadow-sm disabled:opacity-35">
+              <Redo2 size={18} /><span className="max-xl:sr-only">İleri al</span>
             </button>
           </div>
+          <span className="flex-1" />
           <div ref={digerAraclarRef} className="relative shrink-0">
             <button
               type="button"
@@ -2549,9 +2891,9 @@ export function CizimEditoruModal({
               aria-haspopup="menu"
               title="Daha fazla: ızgara, tuval ölçüsü, temizle…"
               onClick={() => setDigerAraclarAcik((v) => !v)}
-              className={`flex h-12 min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold transition ${digerAraclarAcik ? "bg-slate-100 text-slate-800" : "text-slate-600 hover:bg-slate-100"}`}
+              className={`flex h-11 min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[10px] font-semibold transition ${digerAraclarAcik ? "bg-slate-100 text-slate-800 ring-1 ring-slate-200" : "text-slate-600 hover:bg-slate-100"}`}
             >
-              <MoreHorizontal size={19} /><span className="max-xl:sr-only">Daha fazla</span>
+              <MoreHorizontal size={18} /><span className="max-xl:sr-only">Daha fazla</span>
             </button>
           </div>
         </div>
@@ -2623,7 +2965,12 @@ export function CizimEditoruModal({
               Katlama çizgisini çizin: bir kenardan başlayıp başka bir kenarda bırakın · Esc: vazgeç
             </div>
           )}
-          {arac === "sec" && !katlaKipi && (imlecIpucu || seciliIds.length === 1) && (() => {
+          {arac === "sec" && !katlaKipi && grafikCizKipi && (
+            <div data-testid="grafik-ciz-ipucu" className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[85%] rounded-lg bg-brand-700 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg">
+              Grafik içine tıklayarak köşe noktası ekleyin · Mevcut noktaları sürükleyin · Alt: serbest adım · Esc: bitir
+            </div>
+          )}
+          {arac === "sec" && !katlaKipi && !grafikCizKipi && (imlecIpucu || seciliIds.length === 1) && (() => {
             const secili = seciliIds.length === 1 ? sekiller.find((x) => x.id === seciliIds[0]) : undefined;
             if (!secili && !imlecIpucu) return null;
             return (
@@ -2638,7 +2985,13 @@ export function CizimEditoruModal({
           <div
             ref={containerRef}
             onScroll={() => setKaydirmaSayaci((n) => n + 1)}
-            className="relative min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-2"
+            onWheel={(e) => {
+              if (!e.ctrlKey && !e.metaKey) return;
+              e.preventDefault();
+              zoomElleRef.current = true;
+              setZoom((v) => Math.max(25, Math.min(200, v + (e.deltaY < 0 ? 15 : -15))));
+            }}
+            className="relative min-h-0 flex-1 overflow-auto rounded-2xl bg-slate-100/75 p-3"
           >
             <canvas
               ref={canvasRef}
@@ -2647,17 +3000,19 @@ export function CizimEditoruModal({
               tabIndex={0}
               role="img"
               aria-label={`Çizim tuvali. ${sekiller.length} şekil var. Enter veya boşluk etkin araçla ortada şekil oluşturur; ok tuşları seçimi taşır.`}
-              className="mx-auto block rounded border border-slate-200 bg-white touch-none"
+              className="mx-auto block rounded-xl bg-white shadow-[0_6px_24px_rgba(15,23,42,0.07)] ring-1 ring-slate-200/70 touch-none"
               style={{
                 cursor: arac === "sec" ? "default" : arac === "silgi" ? "cell" : "crosshair",
                 width: `${tuvalOlcu.w * zoom / 100}px`,
                 height: `${tuvalOlcu.h * zoom / 100}px`,
+                backgroundImage: izgaraGoster ? undefined : "radial-gradient(rgba(148,163,184,0.28) 1px, transparent 1px)",
+                backgroundSize: izgaraGoster ? undefined : `${Math.max(12, Math.round((20 * zoom) / 100))}px ${Math.max(12, Math.round((20 * zoom) / 100))}px`,
               }}
               onPointerDown={isaretciAsagi}
               onPointerMove={isaretciHareket}
               onPointerUp={isaretciYukari}
               onPointerCancel={isaretciIptal}
-              onPointerLeave={() => { setImlecIpucu(""); if (uzerindekiId && !portSurukleRef.current) setUzerindekiId(null); }}
+              onPointerLeave={() => { setImlecIpucu(""); setGrafikOnizlemeNokta(null); setSilgiHedefId(null); if (uzerindekiId && !portSurukleRef.current) setUzerindekiId(null); }}
               onKeyDown={(e) => {
                 if ((e.key === "Enter" || e.key === " ") && !e.ctrlKey && !e.metaKey) {
                   e.preventDefault(); klavyeyleSekilEkle();
@@ -2708,6 +3063,8 @@ export function CizimEditoruModal({
                 konum={balonKonum}
                 kapat={balonKapat}
                 guncelle={(yeni) => setSekiller((liste) => liste.map((x) => (x.id === yeni.id ? yeni : x)))}
+                onGrafikCizBaslat={grafikCizBaslat}
+                onGrafikTemizle={grafikDegerleriniTemizle}
               />
             )}
           </div>
@@ -2762,7 +3119,121 @@ export function CizimEditoruModal({
                     </span>
                   </>
                 )}
-                {aracIpucu[arac] && <span>{aracIpucu[arac]}</span>}
+                {TEMEL_RENKLI_TURLER.includes(arac) && (
+                  <>
+                    <div className="flex items-center gap-1" role="group" aria-label="Çizim rengi">
+                      {TEMEL_RENK_PALETI.map((r) => (
+                        <button
+                          key={r.ad}
+                          type="button"
+                          title={`Çizim rengi: ${r.ad}`}
+                          aria-label={`Çizim rengi: ${r.ad}`}
+                          aria-pressed={cizimRenk === r.deger}
+                          onClick={() => setCizimRenk(r.deger)}
+                          className={`h-6 w-6 rounded-full border-2 transition ${cizimRenk === r.deger ? "border-brand-500 scale-110" : "border-slate-200 hover:border-slate-400"}`}
+                          style={{ background: r.deger ?? MUREKKEP }}
+                        />
+                      ))}
+                    </div>
+                    {arac !== "metin" && (
+                      <>
+                        <span className="h-5 w-px bg-slate-200" />
+                        <div className="flex items-center gap-1" role="group" aria-label="Çizim kalınlığı">
+                          {[1, 2, 3].map((k) => (
+                            <button
+                              key={k}
+                              type="button"
+                              aria-pressed={kalinlik === k}
+                              onClick={() => setKalinlik(k)}
+                              className={`h-8 rounded-lg px-2 font-semibold ${kalinlik === k ? "bg-brand-100 text-brand-700" : "bg-white ring-1 ring-slate-200 hover:bg-slate-50"}`}
+                            >
+                              {k === 1 ? "İnce" : k === 2 ? "Orta" : "Kalın"}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          aria-pressed={cizgiTipi === "kesik"}
+                          onClick={() => setCizgiTipi((t) => (t === "kesik" ? "duz" : "kesik"))}
+                          className={`h-8 rounded-lg px-2 font-semibold ${cizgiTipi === "kesik" ? "bg-brand-100 text-brand-700" : "bg-white ring-1 ring-slate-200 hover:bg-slate-50"}`}
+                        >
+                          Kesikli
+                        </button>
+                      </>
+                    )}
+                    {arac === "dogru" && (
+                      <>
+                        <span className="h-5 w-px bg-slate-200" />
+                        <div className="flex items-center gap-1" role="group" aria-label="Çizgi ok ucu">
+                          {([["yok", "Düz"], ["son", "Ok"], ["cift", "Çift ok"]] as const).map(([u, ad]) => (
+                            <button
+                              key={u}
+                              type="button"
+                              aria-pressed={dogruOkUcu === u}
+                              onClick={() => setDogruOkUcu(u)}
+                              className={`h-8 rounded-lg px-2 font-semibold ${dogruOkUcu === u ? "bg-brand-100 text-brand-700" : "bg-white ring-1 ring-slate-200 hover:bg-slate-50"}`}
+                            >
+                              {ad}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {TEMEL_DOLGULU_TURLER.includes(arac) && (
+                      <>
+                        <span className="h-5 w-px bg-slate-200" />
+                        <div className="flex items-center gap-1" role="group" aria-label="Çizim dolgusu">
+                          {TEMEL_DOLGU_PALETI.map((r) => (
+                            <button
+                              key={r.ad}
+                              type="button"
+                              title={`Dolgu: ${r.ad}`}
+                              aria-label={`Çizim dolgusu: ${r.ad}`}
+                              aria-pressed={cizimDolgu === r.deger}
+                              onClick={() => setCizimDolgu(r.deger)}
+                              className={`h-6 w-6 rounded-md border-2 transition ${cizimDolgu === r.deger ? "border-brand-500" : "border-slate-200 hover:border-slate-400"}`}
+                              style={{
+                                background: r.deger ?? "#ffffff",
+                                backgroundImage: r.deger ? undefined : "linear-gradient(45deg, #e2e8f0 25%, transparent 25%, transparent 75%, #e2e8f0 75%)",
+                                backgroundSize: r.deger ? undefined : "8px 8px",
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {arac === "serbest" ? (
+                      <>
+                        <span className="h-5 w-px bg-slate-200" />
+                        <button
+                          type="button"
+                          aria-pressed={serbestYumusatma}
+                          data-testid="serbest-yumusatma"
+                          title="Çizgiyi yumuşatır; sonunda yarım saniye sabit bekleyince düz çizgi veya daireye oturtur"
+                          onClick={() => setSerbestYumusatma((v) => !v)}
+                          className={`h-8 rounded-lg px-2 font-semibold ${serbestYumusatma ? "bg-brand-100 text-brand-700 ring-1 ring-brand-300" : "bg-white ring-1 ring-slate-200 hover:bg-slate-50"}`}
+                        >
+                          Yumuşat
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="h-5 w-px bg-slate-200" />
+                        <button
+                          type="button"
+                          aria-pressed={aracKilidi}
+                          data-testid="arac-kilidi"
+                          title="Açıksa bu araçla art arda çizim yapabilirsiniz; çizim bitince Seç'e dönmez"
+                          onClick={() => setAracKilidi((v) => !v)}
+                          className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 font-semibold ${aracKilidi ? "bg-brand-100 text-brand-700 ring-1 ring-brand-300" : "bg-white ring-1 ring-slate-200 hover:bg-slate-50"}`}
+                        >
+                          {aracKilidi ? <Lock size={13} /> : <Unlock size={13} />} Sürekli çiz
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+                {aracIpucu[arac] && <span className="text-[11px] text-slate-500">{aracIpucu[arac]}</span>}
                 <button type="button" onClick={() => { setArac("sec"); setBaglayiciKaynakUcu(null); }}
                   className="h-9 rounded-lg bg-slate-800 px-2.5 font-semibold text-white hover:bg-slate-700">
                   Bitir (Esc)
@@ -2770,12 +3241,31 @@ export function CizimEditoruModal({
               </div>
             </div>
           )}
+          {kisaBildirim && (
+            <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-md">
+              {kisaBildirim}
+            </div>
+          )}
+          {/* YÜZEN ZOOM KAPSÜLÜ: tuvalin sağ alt köşesinde (üst araç çubuğu tek satırda ferah kalsın). */}
+          {!odakKipi && (
+            <div className="absolute bottom-3 right-3 z-20 inline-flex h-9 shrink-0 items-center overflow-hidden rounded-2xl bg-white/95 shadow-md ring-1 ring-slate-200/80 backdrop-blur">
+              {/* Alt sınır %25: büyük tuvalde (1920×1200) %50'de bile ekrana sığmıyor. */}
+              <button type="button" title="Uzaklaştır" aria-label="Uzaklaştır" onClick={() => { zoomElleRef.current = true; setZoom((v) => Math.max(25, v - 25)); }} className="flex h-9 w-9 items-center justify-center text-slate-600 hover:bg-slate-50"><ZoomOut size={15} /></button>
+              <button type="button" title="%100" onClick={() => { zoomElleRef.current = true; setZoom(100); }} className="h-9 min-w-11 border-x border-slate-100 px-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">%{zoom}</button>
+              <button type="button" title="Yakınlaştır" aria-label="Yakınlaştır" onClick={() => { zoomElleRef.current = true; setZoom((v) => Math.min(200, v + 25)); }} className="flex h-9 w-9 items-center justify-center text-slate-600 hover:bg-slate-50"><ZoomIn size={15} /></button>
+              <button type="button" title="Tuvalin tamamı pencereye sığacak orana geç" onClick={pencereyeSigdir} className="flex h-9 items-center gap-1 border-l border-slate-100 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                <Maximize2 size={13} /> <span className="max-lg:sr-only">Sığdır</span>
+              </button>
+            </div>
+          )}
           {/* İLK AÇILIŞ İPUCU: boş tuvalde ne yapılacağını söyler. */}
           {sekiller.length === 0 && !taslak && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-              <div className="max-w-md rounded-2xl bg-white/90 px-5 py-4 text-center text-sm text-slate-500 shadow-sm ring-1 ring-slate-200">
-                <p className="font-semibold text-slate-700">Soldaki kütüphaneden bir şekil seçin ya da üstteki araçlarla çizin.</p>
-                <p className="mt-1">Arama kutusuna <b>makara</b>, <b>eğik düzlem</b>, <b>mercek</b> ya da <b>y = x^2 − 4</b> yazabilirsiniz. Köşeleri sürükleyin, etiketlere çift tıklayın, mavi halkalardan sürükleyerek bağlayın.</p>
+              <div className="max-w-md rounded-2xl bg-white/90 px-5 py-4 text-center text-sm text-slate-500 shadow-sm ring-1 ring-slate-200/70 backdrop-blur">
+                <p className="font-semibold text-slate-700">
+                  {solAcik ? "Soldaki kütüphaneden bir şekil seçin ya da üstteki araçlarla çizin." : "Yukarıdaki “Şekiller” düğmesinden hazır şekil seçin ya da araçlarla çizin."}
+                </p>
+                <p className="mt-1">Arama kutusuna <b>makara</b>, <b>eğik düzlem</b>, <b>mercek</b> ya da <b>y = x^2 − 4</b> yazabilirsiniz. Köşeleri sürükleyin, mor noktalardan kavis verin, etiketlere ve grafiklere çift tıklayın.</p>
               </div>
             </div>
           )}
@@ -3113,6 +3603,9 @@ export function CizimEditoruModal({
               sekil={seciliFizik}
               tarihceyeKaydet={tarihceyeKaydet}
               onUcluEkle={(x0, v0, evreler) => grafikUcluEkle(x0, v0, evreler)}
+              grafikCizAktif={grafikCizKipi}
+              onGrafikCizDegistir={grafikCizBaslat}
+              onDegerleriTemizle={grafikDegerleriniTemizle}
               guncelle={(yama) =>
                 setSekiller((mevcut) =>
                   mevcut.map((x) => (x.id === seciliFizik.id && x.tur === "fizik" ? { ...x, ...yama } : x)),

@@ -26,6 +26,8 @@ import {
   Columns3,
   Rows3,
   Scissors,
+  PenTool,
+  Eraser,
 } from "lucide-react";
 
 import { useDisariTiklama } from "@/lib/disariTiklama";
@@ -56,6 +58,10 @@ export type YuzenAracAyarlari = {
   /** Üçgen / dörtgen / çokgen / katlama şekli seçiliyken: tuvalde çizgi çekerek katla. */
   onKatla?: () => void;
   katlaAktif?: boolean;
+  /** Grafik şekli seçiliyken: grafik içine tıklayarak doğrudan köşe noktası ekle / ön değerleri temizle. */
+  onGrafikCiz?: () => void;
+  grafikCizAktif?: boolean;
+  onGrafikTemizle?: () => void;
   onCogalt: () => void;
   /** Seçim bir panel ızgarasının tek hücresindeyse: aynı konumda öbür panellere kopyalar (yoksa düğme görünmez). */
   onPanelCogalt?: () => void;
@@ -284,6 +290,31 @@ export function YuzenAracCubugu({ konum, ayar }: { konum: { left: number; top: n
           onClick={ayar.onKatla}
         >
           <Scissors size={18} /><span className="text-xs">Katla</span>
+        </button>
+      )}
+      {ayar.onGrafikCiz && (
+        <button
+          type="button"
+          className={`${DUGME} font-semibold text-brand-700`}
+          title="Grafiğin içine tıklayarak doğrudan köşe noktası ekleyin (Esc ile bırakılır)"
+          aria-label="Grafikte tıklayarak çiz"
+          aria-pressed={!!ayar.grafikCizAktif}
+          data-testid="arac-grafik-ciz"
+          onClick={ayar.onGrafikCiz}
+        >
+          <PenTool size={16} /><span className="text-xs">{ayar.grafikCizAktif ? "Çizimi bitir" : "Nokta ekle"}</span>
+        </button>
+      )}
+      {ayar.onGrafikTemizle && (
+        <button
+          type="button"
+          className={`${DUGME} text-xs font-semibold text-amber-700 hover:bg-amber-50`}
+          title="Ön değerleri temizle ve ekseni sıfırdan tıklayarak çizime hazırla"
+          aria-label="Ön değerleri temizle"
+          data-testid="arac-grafik-temizle"
+          onClick={ayar.onGrafikTemizle}
+        >
+          <Eraser size={16} /><span>Temizle</span>
         </button>
       )}
       {ayar.onDondur && (

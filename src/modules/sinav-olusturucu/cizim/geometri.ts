@@ -201,6 +201,16 @@ export function sekilTasi(sekil: Sekil, dx: number, dy: number): Sekil {
       "sekilId" in uc ? uc : { x: uc.x + dx, y: uc.y + dy };
     return { ...sekil, kaynak: ucTasi(sekil.kaynak), hedef: ucTasi(sekil.hedef) };
   }
+  if (sekil.tur === "dogru" && sekil.kavis) {
+    return {
+      ...sekil,
+      x1: sekil.x1 + dx,
+      y1: sekil.y1 + dy,
+      x2: sekil.x2 + dx,
+      y2: sekil.y2 + dy,
+      kavis: { x: sekil.kavis.x + dx, y: sekil.kavis.y + dy },
+    };
+  }
   const noktalar = sekilNoktalariniAl(sekil);
   if (noktalar) return sekilNoktalariniUygula(sekil, noktalar.map((n) => ({ x: n.x + dx, y: n.y + dy })));
   const kutu = kutuTabanliSekil(sekil);
@@ -218,6 +228,18 @@ const BAGLAYICI_KUTU_DISI = { x: -1e6, y: -1e6, w: 0, h: 0 };
 
 export function sekilGeometriKutusu(sekil: Sekil) {
   if (sekil.tur === "baglayici") return BAGLAYICI_KUTU_DISI;
+  if (sekil.tur === "dogru" && sekil.kavis) {
+    const k = sekil.kavis;
+    const ornekler: Nokta[] = [];
+    for (let i = 0; i <= 12; i += 1) {
+      const t = i / 12, mt = 1 - t;
+      ornekler.push({
+        x: mt * mt * sekil.x1 + 2 * mt * t * k.x + t * t * sekil.x2,
+        y: mt * mt * sekil.y1 + 2 * mt * t * k.y + t * t * sekil.y2,
+      });
+    }
+    return noktaListesiKutusu(ornekler);
+  }
   const noktalar = sekilNoktalariniAl(sekil);
   if (noktalar) return noktaListesiKutusu(noktalar);
   if (sekil.tur === "metin") return { x: sekil.x, y: sekil.y, w: 0, h: 0 };
@@ -243,6 +265,7 @@ export function sekilGeometriAyarla(
     const sy = tasinmis.h > 0 ? hedefH / tasinmis.h : 1;
     const olcekle = (n: Nokta) => ({ x: hedefX + (n.x - hedefX) * sx, y: hedefY + (n.y - hedefY) * sy });
     sonuc = sekilNoktalariniUygula(sonuc, noktalar.map(olcekle));
+    if (sonuc.tur === "dogru" && sonuc.kavis) sonuc = { ...sonuc, kavis: olcekle(sonuc.kavis) };
   } else if (sonuc.tur === "dikdortgen" || sonuc.tur === "elips" || sonuc.tur === "fizik" || sonuc.tur === "akis") {
     sonuc = { ...sonuc, w: hedefW, h: hedefH };
   }
