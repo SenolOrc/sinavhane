@@ -409,7 +409,12 @@ export type GrafikUcu = "yok" | "dolu" | "bos";
 
 export type GrafikEgrisi = GrafikEgriOrtak &
   (
-    | { tur: "noktalar"; noktalar: Nokta[] }
+    | {
+        tur: "noktalar";
+        noktalar: Nokta[];
+        /** Her aralık i için 2. derece parabol orta nokta sapması (veri y biriminde; 0/yok = düz doğru). */
+        kavis?: number[];
+      }
     | { tur: "hareket"; buyukluk: GrafikBuyuklugu; x0: number; v0: number; evreler: { sure: number; ivme: number }[] }
     /** y = f(x) yazımı ("x^2-4", "2x+1", "sin(x)/x") ya da dikey doğru ("x=3"). Bkz. `ifade.ts`. */
     | { tur: "fonksiyon"; ifade: string; baslangic?: number; bitis?: number; ucBas?: GrafikUcu; ucSon?: GrafikUcu }
@@ -481,7 +486,19 @@ export type TemelRenk = { renk?: string };
 export type TemelDolgu = { dolgu?: string };
 
 export type CizimSekliGovdesi =
-  | ({ id: string; tur: "dogru"; kalinlik: number; cizgiTipi?: CizgiTipi; okUcu?: "yok" | "son" | "cift"; x1: number; y1: number; x2: number; y2: number } & TemelRenk)
+  | ({
+      id: string;
+      tur: "dogru";
+      kalinlik: number;
+      cizgiTipi?: CizgiTipi;
+      okUcu?: "yok" | "son" | "cift";
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      /** İsteğe bağlı kavis kontrol noktası (kuadratik eğri: yörünge, yay, kavisli ok). */
+      kavis?: Nokta;
+    } & TemelRenk)
   | ({ id: string; tur: "dikdortgen"; kalinlik: number; cizgiTipi?: CizgiTipi; x: number; y: number; w: number; h: number; serbestKoseler?: Nokta[] } & TemelRenk & TemelDolgu)
   | ({ id: string; tur: "elips"; kalinlik: number; cizgiTipi?: CizgiTipi; x: number; y: number; w: number; h: number } & TemelRenk & TemelDolgu)
   | ({

@@ -39,8 +39,24 @@ export function tutamacPayi(zoomYuzde: number) {
 // sabit bir toleransla) bu tek fonksiyonu paylaşır.
 export function sekilKenarUzakligi(ctx: CanvasRenderingContext2D, sekil: Sekil, nokta: Nokta): number {
   const p = noktaYerel(ctx, sekil, nokta);
-  if (sekil.tur === "dogru")
+  if (sekil.tur === "dogru") {
+    if (sekil.kavis) {
+      const k = sekil.kavis;
+      let enKucuk = Infinity;
+      let onceki: Nokta = { x: sekil.x1, y: sekil.y1 };
+      for (let i = 1; i <= 20; i += 1) {
+        const t = i / 20, mt = 1 - t;
+        const simdi: Nokta = {
+          x: mt * mt * sekil.x1 + 2 * mt * t * k.x + t * t * sekil.x2,
+          y: mt * mt * sekil.y1 + 2 * mt * t * k.y + t * t * sekil.y2,
+        };
+        enKucuk = Math.min(enKucuk, noktaSegmenteUzaklik(p, onceki, simdi));
+        onceki = simdi;
+      }
+      return enKucuk;
+    }
     return noktaSegmenteUzaklik(p, { x: sekil.x1, y: sekil.y1 }, { x: sekil.x2, y: sekil.y2 });
+  }
   if (sekil.tur === "serbest" || sekil.tur === "dalga") {
     let enKucuk = Infinity;
     for (let i = 0; i < sekil.noktalar.length - 1; i += 1) {

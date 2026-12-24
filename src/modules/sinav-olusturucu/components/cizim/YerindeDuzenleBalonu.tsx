@@ -7,21 +7,25 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { X } from "lucide-react";
+import { Eraser, PenTool, Trash2, X } from "lucide-react";
 
 import { useDisariTiklama } from "@/lib/disariTiklama";
-import type { Sekil } from "../../cizim/tipler";
+import type { GrafikVerisi, Sekil } from "../../cizim/tipler";
 import type { GeometriVerisi } from "../../cizim/tipler";
 import { geometriEtiketiAyarla, geometriEtiketiOku, type GeoEtiketYamasi, type GeoHedef } from "../../cizim/geometriEtkilesim";
 import { geometriVerisiGecerliMi, varsayilanGeometri } from "../../cizim/geometriSekilleri";
-import { balonYerlesimi, type EkranKutusu } from "../../cizim/etkilesim";
+import { balonYerlesimi, grafikAralikGuncelle, grafikNoktaGuncelle, grafikNoktaSil, grafikNoktaTutamaclari, type EkranKutusu } from "../../cizim/etkilesim";
+import { grafikVerisiGecerliMi, varsayilanGrafik } from "../../cizim/grafik";
+import { OndalikGirdisi } from "../GrafikPaneli";
 import type { Nokta } from "../../cizim/tipler";
 
 type FizikSekli = Extract<Sekil, { tur: "fizik" }>;
 
 export type BalonHedefi =
   | { tur: "geo"; sekilId: string; hedef: GeoHedef; ad?: string }
-  | { tur: "metin"; sekilId: string };
+  | { tur: "metin"; sekilId: string }
+  | { tur: "grafikNokta"; sekilId: string; egri: number; nokta: number }
+  | { tur: "grafik"; sekilId: string };
 
 const SEMBOLLER = ["°", "α", "β", "θ", "μ", "Δ", "Ω", "π", "ε", "λ", "·"];
 const BOLUM = "text-[10px] font-bold uppercase tracking-wide text-slate-500";
@@ -80,7 +84,7 @@ function SembolluGirdi({ deger, onDegis, etiket, yerTutucu, cokSatir, onBitir, o
   );
 }
 
-export function YerindeDuzenleBalonu({ hedef, sekil, konum, guncelle, kapat }: {
+export function YerindeDuzenleBalonu({ hedef, sekil, konum, guncelle, kapat, onGrafikCizBaslat, onGrafikTemizle }: {
   hedef: BalonHedefi;
   sekil: Sekil;
   /** Tıklanan nokta, kaçınılacak şekil kutusu ve görünür alan (kaydırma kabı koordinatı). */
@@ -88,6 +92,8 @@ export function YerindeDuzenleBalonu({ hedef, sekil, konum, guncelle, kapat }: {
   /** Şekli verilen yeni hâliyle değiştirir (geçmiş kaydını çağıran yönetir). */
   guncelle: (yeni: Sekil) => void;
   kapat: () => void;
+  onGrafikCizBaslat?: () => void;
+  onGrafikTemizle?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useDisariTiklama(true, kapat, ref);
@@ -192,6 +198,109 @@ export function YerindeDuzenleBalonu({ hedef, sekil, konum, guncelle, kapat }: {
         </>
       );
     }
+  } else if (hedef.tur === "grafikNokta" && fiz && fiz.nesne === "grafik") {
+    const veri: GrafikVerisi = fiz.grafik && grafikVerisiGecerliMi(fiz.grafik) ? fiz.grafik : varsayilanGrafik();
+    const egri = veri.egriler[hedef.egri];
+    const tutamac = grafikNoktaTutamaclari(fiz).find((t) => t.egri === hedef.egri && t.nokta === hedef.nokta);
+    if (egri && tutamac) {
+      const ad = egri.tur === "isaret" ? egri.noktalar[hedef.nokta]?.ad ?? "" : undefined;
+      baslik = `${hedef.nokta + 1}. köşe noktası`;
+      const noktaYaz = (yama: { x?: number; y?: number; ad?: string }) => {
+        const yeni = grafikNoktaGuncelle(veri, hedef.egri, hedef.nokta, yama);
+        if (yeni) guncelle({ ...fiz, grafik: yeni });
+      };
+      icerik = (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <OndalikGirdisi etiket={veri.xEtiket || "x"} deger={tutamac.veriX} genis onDegis={(v) => { if (v !== undefined) noktaYaz({ x: v }); }} />
+            <OndalikGirdisi etiket={veri.yEtiket || "y"} deger={tutamac.veriY} genis onDegis={(v) => { if (v !== undefined) noktaYaz({ y: v }); }} />
+          </div>
+          {ad !== undefined && (
+            <>
+              <span className={`${BOLUM} mt-1`}>Nokta adı</span>
+              <SembolluGirdi etiket="Nokta adı" deger={ad} yerTutucu="A" onDegis={(t) => noktaYaz({ ad: t })} onBitir={kapat} />
+            </>
+          )}
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const yeni = grafikNoktaSil(veri, hedef.egri, hedef.nokta);
+                if (yeni) guncelle({ ...fiz, grafik: yeni });
+                kapat();
+              }}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              <Trash2 size={14} /> Noktayı sil
+            </button>
+            <button type="button" onClick={kapat} className="h-9 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-700">
+              Tamam
+            </button>
+          </div>
+          <span className="text-[10px] text-slate-500">Noktayı tuvalde sürükleyerek de taşıyabilirsiniz (Alt: serbest adım).</span>
+        </>
+      );
+    }
+  } else if (hedef.tur === "grafik" && fiz && fiz.nesne === "grafik") {
+    const veri: GrafikVerisi = fiz.grafik && grafikVerisiGecerliMi(fiz.grafik) ? fiz.grafik : varsayilanGrafik();
+    const yaz = (yama: Partial<GrafikVerisi>) => guncelle({ ...fiz, grafik: { ...veri, ...yama } });
+    const sayilar = veri.sayilar ?? "oto";
+    baslik = "Grafik hızlı düzenle";
+    icerik = (
+      <>
+        <div className="flex flex-wrap gap-1.5">
+          {onGrafikCizBaslat && (
+            <button
+              type="button"
+              onClick={() => { kapat(); onGrafikCizBaslat(); }}
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-brand-600 px-2.5 text-xs font-semibold text-white hover:bg-brand-700"
+            >
+              <PenTool size={14} /> Tıklayarak nokta ekle
+            </button>
+          )}
+          {onGrafikTemizle && (
+            <button
+              type="button"
+              onClick={() => { kapat(); onGrafikTemizle(); }}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              <Eraser size={14} /> Temizle
+            </button>
+          )}
+        </div>
+        <span className={`${BOLUM} mt-1`}>Eksen adları</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          <label className="grid gap-0.5 text-[11px] font-semibold text-slate-600">
+            Yatay eksen
+            <input aria-label="Hızlı yatay eksen" value={veri.xEtiket} maxLength={40} onChange={(e) => yaz({ xEtiket: e.target.value })}
+              placeholder="t (s)" className="rounded-md border border-slate-200 px-2 py-1 text-xs font-normal text-slate-800" />
+          </label>
+          <label className="grid gap-0.5 text-[11px] font-semibold text-slate-600">
+            Dikey eksen
+            <input aria-label="Hızlı dikey eksen" value={veri.yEtiket} maxLength={40} onChange={(e) => yaz({ yEtiket: e.target.value })}
+              placeholder="v (m/s)" className="rounded-md border border-slate-200 px-2 py-1 text-xs font-normal text-slate-800" />
+          </label>
+        </div>
+        <label className="grid gap-0.5 text-[11px] font-semibold text-slate-600">
+          Başlık
+          <input aria-label="Hızlı grafik başlığı" value={fiz.etiket ?? ""} maxLength={80} onChange={(e) => guncelle({ ...fiz, etiket: e.target.value })}
+            placeholder="Şekil I" className="rounded-md border border-slate-200 px-2 py-1 text-xs font-normal text-slate-800" />
+        </label>
+        <span className={`${BOLUM} mt-1`}>Eksen aralığı</span>
+        <div className="flex flex-wrap gap-1.5">
+          <OndalikGirdisi etiket="x min" deger={veri.xMin} bos="oto" onDegis={(v) => guncelle({ ...fiz, grafik: grafikAralikGuncelle(veri, { xMin: v }) })} />
+          <OndalikGirdisi etiket="x maks" deger={veri.xMax} bos="oto" onDegis={(v) => guncelle({ ...fiz, grafik: grafikAralikGuncelle(veri, { xMax: v }) })} />
+          <OndalikGirdisi etiket="y min" deger={veri.yMin} bos="oto" onDegis={(v) => guncelle({ ...fiz, grafik: grafikAralikGuncelle(veri, { yMin: v }) })} />
+          <OndalikGirdisi etiket="y maks" deger={veri.yMax} bos="oto" onDegis={(v) => guncelle({ ...fiz, grafik: grafikAralikGuncelle(veri, { yMax: v }) })} />
+        </div>
+        <div className="mt-1 flex flex-wrap gap-1">
+          <Hap aktif={!!veri.izgara} onClick={() => yaz({ izgara: !veri.izgara })}>Izgara</Hap>
+          {([["oto", "Düzenli"], ["kilavuz", "Köşeler"], ["yok", "Sayısız"]] as const).map(([id, ad]) => (
+            <Hap key={id} aktif={sayilar === id} onClick={() => yaz({ sayilar: id })}>{ad}</Hap>
+          ))}
+        </div>
+      </>
+    );
   }
   if (!icerik) return null;
   return (

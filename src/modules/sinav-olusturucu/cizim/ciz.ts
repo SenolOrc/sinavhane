@@ -158,13 +158,16 @@ export function sekilCiz(ctx: CanvasRenderingContext2D, sekil: Sekil) {
     ctx.lineWidth = sekil.kalinlik;
     ctx.beginPath();
     ctx.moveTo(sekil.x1, sekil.y1);
-    ctx.lineTo(sekil.x2, sekil.y2);
+    if (sekil.kavis) ctx.quadraticCurveTo(sekil.kavis.x, sekil.kavis.y, sekil.x2, sekil.y2);
+    else ctx.lineTo(sekil.x2, sekil.y2);
     ctx.stroke();
     ctx.setLineDash([]);
+    const basRef = sekil.kavis ?? { x: sekil.x1, y: sekil.y1 };
+    const sonRef = sekil.kavis ?? { x: sekil.x2, y: sekil.y2 };
     if (sekil.okUcu === "son" || sekil.okUcu === "cift")
-      okUcuCiz(ctx, { x: sekil.x1, y: sekil.y1 }, { x: sekil.x2, y: sekil.y2 }, sekil.kalinlik);
+      okUcuCiz(ctx, basRef, { x: sekil.x2, y: sekil.y2 }, sekil.kalinlik);
     if (sekil.okUcu === "cift")
-      okUcuCiz(ctx, { x: sekil.x2, y: sekil.y2 }, { x: sekil.x1, y: sekil.y1 }, sekil.kalinlik);
+      okUcuCiz(ctx, sonRef, { x: sekil.x1, y: sekil.y1 }, sekil.kalinlik);
     return;
   }
   if (sekil.tur === "dikdortgen") {

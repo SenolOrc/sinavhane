@@ -33,6 +33,7 @@ import {
   varsayilanEgri,
   varsayilanGrafik,
 } from "../cizim/grafik";
+import { grafikAralikGuncelle, grafikDegerleriTemizle, grafikPencereGenislet } from "../cizim/etkilesim";
 import { denklemOku, esitsizlikOku, fonksiyonOku } from "../cizim/ifade";
 import type { GrafikBuyuklugu, GrafikCizgiDeseni, GrafikEgrisi, GrafikVerisi, Nokta, Sekil } from "../cizim/tipler";
 import { RenkSecici } from "./FizikPaneli";
@@ -696,19 +697,30 @@ export function GrafikSeridi({ onSablon, onUclu, onHizli }: {
 }
 
 /** Seçili grafiğin paneli. */
-export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle }: {
+export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle, grafikCizAktif, onGrafikCizDegistir, onDegerleriTemizle }: {
   sekil: FizikSekliTipi;
   guncelle: (yama: Partial<FizikSekliTipi>) => void;
   tarihceyeKaydet: () => void;
   onUcluEkle?: (x0: number, v0: number, evreler: { sure: number; ivme: number }[]) => void;
+  grafikCizAktif?: boolean;
+  onGrafikCizDegistir?: () => void;
+  onDegerleriTemizle?: () => void;
 }) {
   const veri: GrafikVerisi = sekil.grafik && grafikVerisiGecerliMi(sekil.grafik) ? sekil.grafik : varsayilanGrafik();
   const [secili, setSecili] = useState(0);
   const idx = Math.min(secili, Math.max(0, veri.egriler.length - 1));
   const egri = veri.egriler[idx];
   const yaz = (yama: Partial<GrafikVerisi>) => guncelle({ grafik: { ...veri, ...yama } });
-  const egriYaz = (yama: Partial<GrafikEgrisi>) =>
-    yaz({ egriler: veri.egriler.map((e, i) => (i === idx ? ({ ...e, ...yama } as GrafikEgrisi) : e)) });
+  const aralikYaz = (yama: Partial<Pick<GrafikVerisi, "xMin" | "xMax" | "yMin" | "yMax" | "xAdim" | "yAdim">>) =>
+    guncelle({ grafik: grafikAralikGuncelle(veri, yama) });
+  const egriYaz = (yama: Partial<GrafikEgrisi>) => {
+    const sonraki: GrafikVerisi = {
+      ...veri,
+      egriler: veri.egriler.map((e, i) => (i === idx ? ({ ...e, ...yama } as GrafikEgrisi) : e)),
+    };
+    // Büyük bir sayı (ör. 2400) girildiğinde sabitlenmiş eksen varsa otomatik genişletir.
+    guncelle({ grafik: grafikPencereGenislet(sonraki) });
+  };
   const sayilar = veri.sayilar ?? "oto";
 
   const tureGec = (tur: GrafikEgrisi["tur"]) => {
@@ -734,21 +746,47 @@ export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle
     if (varsayilanlar.includes(veri.yEtiket) || !veri.yEtiket.trim()) yaz({ yEtiket: buyuklukEtiketi(b) });
   };
 
+  const temizle = () => {
+    if (onDegerleriTemizle) {
+      onDegerleriTemizle();
+      return;
+    }
+    tarihceyeKaydet();
+    guncelle({ grafik: grafikDegerleriTemizle(veri) });
+  };
+
   return (
     <div className="mt-2 rounded-xl border border-brand-200 bg-brand-50/50 p-2" data-testid="grafik-paneli">
+      {/* Hızlı tuval düzenleme: doğrudan tıklayarak nokta ekle veya ön değerleri sıfırla */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={BASLIK}>Hazır grafik</span>
-        {GRAFIK_SABLONLARI.map((sb) => (
+        {onGrafikCizDegistir && (
           <button
-            key={sb.id}
             type="button"
-            title={sb.ipucu}
-            onClick={() => { tarihceyeKaydet(); setSecili(0); guncelle({ grafik: sb.olustur() }); }}
-            className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-brand-200 hover:bg-brand-50"
+            aria-pressed={!!grafikCizAktif}
+            data-testid="panel-grafik-ciz"
+            onClick={onGrafikCizDegistir}
+            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+              grafikCizAktif
+                ? "bg-brand-600 text-white shadow-sm"
+                : "border border-brand-300 bg-white text-brand-700 hover:bg-brand-50"
+            }`}
           >
-            {sb.ad}
+            {grafikCizAktif ? "✓ Grafikte çizim açık (Esc)" : "Grafikte tıklayarak çiz"}
           </button>
-        ))}
+        )}
+        <button
+          type="button"
+          data-testid="panel-grafik-temizle"
+          disabled={veri.egriler.length === 0}
+          onClick={temizle}
+          title="Hazır ön değerleri siler; kareli eksen üzerine tıklayarak kendi grafiğinizi çizebilirsiniz"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+        >
+          Ön değerleri temizle
+        </button>
+        <span className="w-full text-[10px] text-slate-500">
+          Köşe noktalarını tuvalde sürükleyin (Alt: serbest), çift tıklayıp değerini yazın veya silin.
+        </span>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-brand-100 pt-2">
@@ -782,14 +820,14 @@ export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle
         </button>
       </div>
 
+      {!egri && (
+        <div className="mt-2 rounded-lg border border-dashed border-brand-300 bg-white/80 p-2.5 text-[11px] text-slate-600" data-testid="grafik-bos-ipucu">
+          Grafik şu an boş. <b>Grafikte tıklayarak çiz</b> ile eksen üstüne tıklayarak kendi köşe noktalarınızı ekleyebilir ya da aşağıdan bir hazır şablon seçebilirsiniz.
+        </div>
+      )}
+
       {egri && (
         <div className="mt-2 flex flex-col gap-2 rounded-lg border border-slate-200 bg-white/70 p-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={BASLIK}>Eğri türü</span>
-            {TUR_ADLARI.map((t) => (
-              <TogglePill key={t.tur} aktif={egri.tur === t.tur} onClick={() => tureGec(t.tur)}>{t.ad}</TogglePill>
-            ))}
-          </div>
           {egri.tur === "hareket" && (
             <HareketDuzenleyici egri={egri} yaz={egriYaz} tarihceyeKaydet={tarihceyeKaydet} yEtiketiniGuncelle={yEtiketiniGuncelle} onUcluEkle={onUcluEkle} />
           )}
@@ -827,7 +865,7 @@ export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle
               })()}
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-1.5">
             <RenkSecici deger={egri.renk} onSec={(r) => { tarihceyeKaydet(); egriYaz({ renk: r }); }} ad="Eğri rengi" />
             <span className="mx-1 h-5 w-px bg-slate-200" />
             <TogglePill aktif={!!egri.alan} onClick={() => { tarihceyeKaydet(); egriYaz({ alan: !egri.alan }); }}>Altını boya</TogglePill>
@@ -848,6 +886,16 @@ export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle
             )}
             <MetinGirdisi etiket="Eğri adı" deger={egri.etiket ?? ""} onOdak={tarihceyeKaydet} onDegis={(v) => egriYaz({ etiket: v })} genislik="w-20" yerTutucu="I, x_1" enCok={40} />
           </div>
+          <details className="border-t border-slate-100 pt-1.5">
+            <summary className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wide text-slate-500">
+              Eğri türünü değiştir ({TUR_ADLARI.find((t) => t.tur === egri.tur)?.ad ?? egri.tur})
+            </summary>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {TUR_ADLARI.map((t) => (
+                <TogglePill key={t.tur} aktif={egri.tur === t.tur} onClick={() => tureGec(t.tur)}>{t.ad}</TogglePill>
+              ))}
+            </div>
+          </details>
         </div>
       )}
 
@@ -860,12 +908,21 @@ export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className={BASLIK}>Aralık</span>
-        <OndalikGirdisi etiket="x en az" deger={veri.xMin} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ xMin: v })} />
-        <OndalikGirdisi etiket="x en çok" deger={veri.xMax} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ xMax: v })} />
-        <OndalikGirdisi etiket="x adımı" deger={veri.xAdim} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ xAdim: v && v > 0 ? v : undefined })} />
-        <OndalikGirdisi etiket="y en az" deger={veri.yMin} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ yMin: v })} />
-        <OndalikGirdisi etiket="y en çok" deger={veri.yMax} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ yMax: v })} />
-        <OndalikGirdisi etiket="y adımı" deger={veri.yAdim} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ yAdim: v && v > 0 ? v : undefined })} />
+        <OndalikGirdisi etiket="x en az" deger={veri.xMin} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => aralikYaz({ xMin: v })} />
+        <OndalikGirdisi etiket="x en çok" deger={veri.xMax} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => aralikYaz({ xMax: v })} />
+        <OndalikGirdisi etiket="x adımı" deger={veri.xAdim} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => aralikYaz({ xAdim: v && v > 0 ? v : undefined })} />
+        <OndalikGirdisi etiket="y en az" deger={veri.yMin} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => aralikYaz({ yMin: v })} />
+        <OndalikGirdisi etiket="y en çok" deger={veri.yMax} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => aralikYaz({ yMax: v })} />
+        <OndalikGirdisi etiket="y adımı" deger={veri.yAdim} bos="oto" onOdak={tarihceyeKaydet} onDegis={(v) => aralikYaz({ yAdim: v && v > 0 ? v : undefined })} />
+        {(veri.xMin !== undefined || veri.xMax !== undefined || veri.yMin !== undefined || veri.yMax !== undefined || veri.xAdim !== undefined || veri.yAdim !== undefined) && (
+          <button
+            type="button"
+            onClick={() => { tarihceyeKaydet(); yaz({ xMin: undefined, xMax: undefined, yMin: undefined, yMax: undefined, xAdim: undefined, yAdim: undefined }); }}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            Ekseni sığdır
+          </button>
+        )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className={BASLIK}>Görünüm</span>
@@ -880,6 +937,24 @@ export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle
         ))}
         <TogglePill aktif={!!veri.sifir} onClick={() => { tarihceyeKaydet(); yaz({ sifir: !veri.sifir }); }}>Sayılar yokken orijine 0 yaz</TogglePill>
       </div>
+      <details className="mt-2 border-t border-brand-100 pt-2">
+        <summary className="cursor-pointer select-none text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          Hazır grafik şablonları ({GRAFIK_SABLONLARI.length})
+        </summary>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {GRAFIK_SABLONLARI.map((sb) => (
+            <button
+              key={sb.id}
+              type="button"
+              title={sb.ipucu}
+              onClick={() => { tarihceyeKaydet(); setSecili(0); guncelle({ grafik: sb.olustur() }); }}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-brand-200 hover:bg-brand-50"
+            >
+              {sb.ad}
+            </button>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
