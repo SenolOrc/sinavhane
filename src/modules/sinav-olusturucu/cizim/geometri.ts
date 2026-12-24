@@ -606,6 +606,12 @@ export function baglayiciYolu(
     ? tutunmaKutusu(hedefSekil)
     : { x: (baglayici.hedef as Nokta).x, y: (baglayici.hedef as Nokta).y, w: 0, h: 0 };
 
+  if (baglayici.makaraDestegi && kaynakSekil?.tur === "fizik" && kaynakSekil.nesne === "egikDuzlem"
+    && hedefSekil?.tur === "fizik" && hedefSekil.nesne === "makara") {
+    const d = kaynakSekil;
+    const tepe = noktaDondur({ x: d.x + d.w, y: d.y }, { x: d.x + d.w / 2, y: d.y + d.h / 2 }, d.donus ?? 0);
+    return [tepe, { x: hedefSekil.x + hedefSekil.w / 2, y: hedefSekil.y + hedefSekil.h / 2 }];
+  }
   const oto = otoYonler(kaynakKutu, hedefKutu);
   const kYonSecim = "sekilId" in baglayici.kaynak ? baglayici.kaynak.yon ?? "oto" : "oto";
   const hYonSecim = "sekilId" in baglayici.hedef ? baglayici.hedef.yon ?? "oto" : "oto";
@@ -687,6 +693,13 @@ export function baglayiciYolu(
 
   const kv = yonVektoru(kYon);
   const hv = yonVektoru(hYon);
+  // Karşılıklı, aynı eksendeki portlarda sabit çıkış mesafesi kısa teli
+  // elemanın içine kadar geri büker. Bu yolun dirseğe ihtiyacı yoktur.
+  const dx = son.x - bas.x, dy = son.y - bas.y;
+  if (kv.x === -hv.x && kv.y === -hv.y &&
+      ((Math.abs(dy) < 0.01 && dx * kv.x > 0) || (Math.abs(dx) < 0.01 && dy * kv.y > 0))) {
+    return [bas, son];
+  }
   const cikisBas = { x: bas.x + kv.x * BAGLAYICI_CIKIS, y: bas.y + kv.y * BAGLAYICI_CIKIS };
   const cikisSon = { x: son.x + hv.x * BAGLAYICI_CIKIS, y: son.y + hv.y * BAGLAYICI_CIKIS };
 

@@ -162,6 +162,7 @@ import {
 } from "../cizim/hizalama";
 import { sablonGecerliMi } from "../cizim/sablon";
 import { sekilleriCiz, tuvaleCiz } from "../cizim/ciz";
+import { devreTeliMi, SERI_ELEMANLAR, teleSeriEkle } from "../cizim/seriEleman";
 import { kisayol } from "../lib/kisayol";
 
 /** Geri/ileri al yığınlarının bir adımı: şekiller + o anki tuval ölçüsü. */
@@ -1913,6 +1914,23 @@ export function CizimEditoruModal({
    * üst üste binip birbirini gizlemesin.
    */
   function fizikNesnesiEkle(nesne: FizikNesnesi, ek?: { grafik?: GrafikVerisi; istatistik?: IstatistikVerisi; sema?: SemaVerisi; kimya?: KimyaVerisi; geo?: GeometriVerisi }) {
+    const tel = seciliIds.length === 1 ? sekiller.find((s) => s.id === seciliIds[0]) : undefined;
+    if ((nesne === "direnc" || nesne === "ampul" || nesne === "ampermetre") && devreTeliMi(sekiller, tel)) {
+      const ctx = canvasRef.current?.getContext("2d");
+      if (!ctx) return;
+      const engeller = sekiller.filter((s) => s.tur !== "baglayici" && !zeminMi(s)).map((s) => sekilTamKutusu(ctx, s));
+      const sonuc = teleSeriEkle(sekiller, tel, nesne, tuvalOlcu, engeller);
+      if (!sonuc) {
+        setHata("Bu telde elemanın sığacağı boş bir bölüm yok. Elemanları birbirinden uzaklaştırın veya başka bir tel seçin.");
+        return;
+      }
+      tarihceyeKaydet();
+      setSekiller(sonuc.sekiller);
+      secimAyarla([sonuc.eleman.id]);
+      setHata("");
+      setArac("sec");
+      return;
+    }
     const t0 = FIZIK_TANIMLARI[nesne];
     // Kimya ve şema kutusu içeriğe göre ölçülür (birim çember, 3 aşamalı ağaç sıkışmasın).
     const t = nesne === "kimya" ? { ...t0, ...kimyaBoyutu(ek?.kimya ?? varsayilanKimya()) }
@@ -3357,6 +3375,18 @@ export function CizimEditoruModal({
           );
         };
         return (
+          <>
+          {devreTeliMi(sekiller, secili) && (
+            <div role="group" aria-label="Tele seri eleman ekle" className="flex flex-wrap items-center gap-1">
+              <span className="text-xs">Araya ekle</span>
+              {SERI_ELEMANLAR.map((nesne) => (
+                <button key={nesne} type="button" className="rounded border px-2 py-1 text-xs"
+                  aria-label={`Araya ${FIZIK_TANIMLARI[nesne].ad} ekle`} onClick={() => fizikNesnesiEkle(nesne)}>
+                  {FIZIK_TANIMLARI[nesne].ad}
+                </button>
+              ))}
+            </div>
+          )}
           <BaglayiciBicimPaneli
             stil={secili.stil ?? "dik"}
             kaynakYon={"sekilId" in secili.kaynak ? secili.kaynak.yon ?? "oto" : "oto"}
@@ -3380,6 +3410,7 @@ export function CizimEditoruModal({
               )
             }
           />
+          </>
         );
       })()}
           </div>

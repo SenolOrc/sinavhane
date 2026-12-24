@@ -73,7 +73,7 @@ export function egikMakaraSahnesi(aciDerece = 30): Sekil[] {
   const ileri = 22;
   const Pc = { x: T.x + normal.x * (bh / 2 - r) + yukari.x * ileri, y: T.y + normal.y * (bh / 2 - r) + yukari.y * ileri };
   const makara = fizik(id(), "makara", Pc.x - r, Pc.y - r, 2 * r, 2 * r);
-  const destek: Sekil = { id: id(), tur: "dogru", kalinlik: 2, x1: T.x, y1: T.y, x2: Pc.x, y2: Pc.y };
+  const destek: Baglayici = { ...ip(id(), uc(duzlem.id, "ust"), uc(makara.id, "oto")), makaraDestegi: true };
   // m2: makaranın sağ teğetinden düşey sarkar.
   const m2w = 44;
   const m2 = fizik(id(), "kutle", Pc.x + r - m2w / 2, Pc.y + 92, m2w, m2w, { etiket: "m_2" });
@@ -206,7 +206,7 @@ const EGIK_TEMEL: EgikKuvvetVerisi = {
   aci: 30, kutle: 5, mu: 0, olcek: 2, goster: { mg: true, bilesen: true, normal: true, surtunme: false }, degerler: false, konum: 0.5, aciEtiketi: "\\alpha", kutleEtiketi: "m",
 };
 const OPTIK_TEMEL: OptikVerisi = {
-  tur: "cukurAyna", f: 10, uzaklik: 30, boy: 6, isinlar: { paralel: true, odak: true, merkez: true }, goruntu: true, isaretler: true, bilgi: true,
+  tur: "cukurAyna", f: 10, uzaklik: 30, boy: 6, isinlar: { paralel: false, odak: false, merkez: false }, goruntu: false, isaretler: true, bilgi: false,
 };
 
 export const FIZIK_HAZIR_SAHNELER: FizikHazirSahne[] = [
@@ -264,7 +264,7 @@ export const FIZIK_HAZIR_SAHNELER: FizikHazirSahne[] = [
     ad: "Çukur ayna: ışın düzeneği",
     ipucu: "Asal eksen, M–F–T noktaları, KL cismi ve özel ışınlar; görüntü 1/f = 1/dₒ + 1/dᵢ ile otomatik",
     aramaKelimeleri: ["optik", "çukur ayna", "ayna", "odak", "asal eksen", "görüntü", "ışın", "merkez"],
-    olustur: () => [optikSekli({ ...OPTIK_TEMEL, isinlar: { paralel: true, odak: true, merkez: true, egrilik: false } })],
+    olustur: () => [optikSekli({ ...OPTIK_TEMEL })],
   },
   {
     id: "optik-tumsek",

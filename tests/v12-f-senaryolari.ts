@@ -1,3 +1,4 @@
+import { teleSeriEkle, SERI_ELEMANLAR } from "../src/modules/sinav-olusturucu/cizim/seriEleman";
 // v1.2 fizik/kimya senaryoları (F ajanı): Hazır Soru Sahneleri (eğik düzlem + kuvvet
 // bileşenleri, eğik düzlem + makara, Atwood, palanga, tam devre), optik ışın düzeneği,
 // sıvı kapları ve sikloalkan / yan gruplu organik adlandırma. React'siz — `cizim/` saf.
@@ -111,6 +112,15 @@ test("Optik: özel ışınlar kurala uyar ve denklemle bulunan görüntüde kesi
   }
 });
 
+test("Dört optik şablonu öğrenci görünümünde açılır", () => {
+  const sahneler = FIZIK_HAZIR_SAHNELER.filter(s => s.id.startsWith("optik-"));
+  dogrula(sahneler.length === 4, "dört optik sahne");
+  for (const sahne of sahneler) {
+    const sekil = sahne.olustur()[0];
+    dogrula(sekil.tur === "fizik" && sekil.optik && !sekil.optik.bilgi && !sekil.optik.goruntu && !Object.values(sekil.optik.isinlar).some(Boolean), sahne.id);
+  }
+});
+
 test("Optik: doğrulayıcı ve çizim", () => {
   dogrula(optikVerisiGecerliMi(varsayilanOptik()), "varsayılan geçerli");
   dogrula(!optikVerisiGecerliMi({ ...varsayilanOptik(), tur: "lazer" }), "bilinmeyen tür reddedilir");
@@ -178,7 +188,7 @@ function sekilBul(liste: Sekil[], nesne: string) {
   return liste.filter((s): s is FizikSekli => s.tur === "fizik" && s.nesne === nesne);
 }
 function ipler(liste: Sekil[]) {
-  return liste.filter((s): s is Baglayici => s.tur === "baglayici").map((b) => ({ b, yol: baglayiciYolu(liste, b)! }));
+  return liste.filter((s): s is Baglayici => s.tur === "baglayici" && !s.makaraDestegi).map((b) => ({ b, yol: baglayiciYolu(liste, b)! }));
 }
 
 test("Eğik düzlem + makara: m1 yüzeye paralel; ip eğime paralel ve makaraya teğet; m2 ipi düşey", () => {
@@ -205,6 +215,21 @@ test("Eğik düzlem + makara: m1 yüzeye paralel; ip eğime paralel ve makaraya 
     yakin(b2.x, c.x + makara.w / 2, "m2 ipi makaranın sağ teğetinde", 1e-6);
     yakin(s2.x, m2.x + m2.w / 2, "m2 ipi kütlenin ortasına", 1e-6);
   }
+});
+
+test("Tepe makarasının desteği iki şeklin hareketini izler", () => {
+  const sahne = egikMakaraSahnesi();
+  const [makara] = sekilBul(sahne, "makara");
+  const [duzlem] = sekilBul(sahne, "egikDuzlem");
+  const destek = sahne.find((s): s is Baglayici => s.tur === "baglayici" && !!s.makaraDestegi)!;
+  makara.x += 45;
+  makara.y -= 15;
+  duzlem.x -= 17;
+  const [tepe, mil] = baglayiciYolu(sahne, destek)!;
+  yakin(tepe.x, duzlem.x + duzlem.w, "destek eğik düzlemin tepesinde");
+  yakin(tepe.y, duzlem.y, "tepe yüksekliği");
+  yakin(mil.x, makara.x + makara.w / 2, "makara milinin yatay konumu");
+  yakin(mil.y, makara.y + makara.h / 2, "makara milinin düşey konumu");
 });
 
 test("Atwood ve palanga: tüm ipler düşey, makaralara teğet", () => {
@@ -402,3 +427,18 @@ test("PNG kırpma payı: sahnelerin mürekkebi içerik sınırında", () => {
 });
 
 console.log("TÜM v1.2 F SENARYOLARI BAŞARILI");
+
+test("Pil ile anahtar arasına seri eleman ekleme dış uçları korur", () => {
+  const sahne = devreSahnesi();
+  const pil = sekilBul(sahne, "pil")[0];
+  const tel = ipler(sahne).map(({ b }) => b).find((b) => "sekilId" in b.kaynak && b.kaynak.sekilId === pil.id)!;
+  for (const nesne of SERI_ELEMANLAR) {
+    const sonuc = teleSeriEkle(sahne, tel, nesne, { w: 640, h: 480 }, []);
+    if (!sonuc) throw new Error("Seri ekleme başarısız: " + nesne);
+    const teller = ipler(sonuc.sekiller).map(({ b }) => b);
+    dogrula(teller.some(b => b.kaynak === tel.kaynak && "sekilId" in b.hedef && b.hedef.sekilId === sonuc.eleman.id), "giriş bağlı");
+    dogrula(teller.some(b => b.hedef === tel.hedef && "sekilId" in b.kaynak && b.kaynak.sekilId === sonuc.eleman.id), "çıkış bağlı");
+    dogrula(sonuc.sekiller.length === sahne.length + 2 && sahne.includes(tel), "eski durum korunur");
+    dogrula(!teleSeriEkle(sahne, tel, nesne, { w: 640, h: 480 }, [{ x: 0, y: 0, w: 640, h: 480 }]), "çakışmada ekleme reddedilir");
+  }
+});

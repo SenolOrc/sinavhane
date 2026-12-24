@@ -13,7 +13,7 @@ import type { GorselTaslak, Madde, MetinTaslak } from "../types";
 import { useDokunmatik } from "@/lib/dokunmatik";
 import { AlanEtiket, KaydedilmemisUyarisi, ModalAlt, ModalKabuk, OnayDugmesi, TogglePill, VazgecDugmesi } from "./ModalParcalari";
 import { useKapatmaOnayi } from "../hooks/useKapatmaOnayi";
-import { govdeGorselMaxMm, htmlToText, metinKonumuYanYanaMi, sayiSinirla, yeniId, type SikBicimi } from "../utils";
+import { govdeGorselMaxMm, soruKokuDoluMu, metinKonumuYanYanaMi, sayiSinirla, yeniId, type SikBicimi } from "../utils";
 
 import { RichTextEditor } from "./SinavZenginMetin";
 import { MmInput } from "./SinavPanelParcalari";
@@ -45,10 +45,10 @@ export function MetinSoruModal({
   const [maddeler, setMaddeler] = useState<Madde[]>([]);
   const [editorSurumu, setEditorSurumu] = useState(0);
   const [eklendiMesaji, setEklendiMesaji] = useState("");
-  const doluMu = htmlToText(html).length > 0;
+  const doluMu = soruKokuDoluMu(html);
   // Esc/dışarı tık yazılan metni sessizce atıyordu (2026-09 denetimi); diğer dört
   // modaldaki ortak kapatma onayına bağlandı.
-  const kapatma = useKapatmaOnayi({ degisiklikVar: () => htmlToText(html).length > 0 || maddeler.length > 0, onKapat: onClose });
+  const kapatma = useKapatmaOnayi({ degisiklikVar: () => doluMu || maddeler.length > 0, onKapat: onClose });
 
   const [odakMaddeId, setOdakMaddeId] = useState<string | null>(null);
   function maddeEkle() {

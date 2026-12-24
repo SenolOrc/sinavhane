@@ -576,6 +576,24 @@ async function main() {
     console.log("✓ Kullanıcı akışı: temel şekle renk/dolgu, siyah/dolgusuz eski biçime döner, geri alınabilir");
   }
 
+  {
+    const { devreSahnesi } = await import("../src/modules/sinav-olusturucu/cizim/fizikSahneSablonlari");
+    const sekiller = devreSahnesi();
+    const belge = { surum: 1 as const, genislik: 640, yukseklik: 480, sekiller };
+    await act(async () => root.render(<CizimEditoruModal key="seri-ekle" baslangicBelgesi={belge} duzenlemeModu onClose={() => {}} onOlustur={(v) => { cikti = v; }} />));
+    const tuval = document.querySelector("canvas")!;
+    await tikla("Seç / Taşı");
+    await pointer(tuval, "pointerdown", 305, 62);
+    await pointer(tuval, "pointerup", 305, 62);
+    await etiketliTikla("Araya Direnç ekle");
+    await tikla("Değişiklikleri Kaydet");
+    dogrula(cikti.cizimVerisi.sekiller.length === sekiller.length + 2, "Seri direnç ve ikinci tel eklenmeli");
+    await tus("z", { ctrlKey: true });
+    await tikla("Değişiklikleri Kaydet");
+    dogrula(JSON.stringify(cikti.cizimVerisi.sekiller) === JSON.stringify(sekiller), "Tek geri alma özgün devreyi döndürmeli");
+    console.log("✓ Editörde pil–anahtar teline direnç ekleme ve tek adımda geri alma");
+  }
+
   await act(async () => root.unmount());
   console.log("TÜM KULLANICI AKIŞLARI BAŞARILI");
 }

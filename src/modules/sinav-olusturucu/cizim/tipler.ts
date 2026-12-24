@@ -599,6 +599,8 @@ export type CizimSekliGovdesi =
       okUcu?: "yok" | "son" | "cift";
       /** Çizim biçimi; yoksa "dik" (eski belgeler değişmeden açılır). */
       stil?: BaglayiciStili;
+      /** Eğik düzlemin tepesini makara miline bağlayan rijit çubuk. */
+      makaraDestegi?: boolean;
       /** Çizgi/ok/etiket rengi (#rrggbb); yoksa siyah. */
       renk?: string;
     };

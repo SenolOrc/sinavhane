@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 import type { EgikKuvvetVerisi, OptikVerisi, Sekil, SiviVerisi } from "../cizim/tipler";
 import { egikKuvvetleri, egikKuvvetVerisiGecerliMi, varsayilanEgikKuvvet } from "../cizim/fizikSahneler";
-import { OPTIK_TURLERI, aynaMi, optikHesapla, optikNitelik, optikVerisiGecerliMi, varsayilanOptik } from "../cizim/optik";
+import { OPTIK_TURLERI, aynaMi, optikGorunumAyarlari, optikHesapla, optikNitelik, optikVerisiGecerliMi, varsayilanOptik } from "../cizim/optik";
 import { siviVerisiGecerliMi, uBorusuH2, varsayilanSivi } from "../cizim/sivi";
 import { TogglePill } from "./ModalParcalari";
 
@@ -22,13 +22,25 @@ export const fizikSahnePaneliVarMi = (nesne: string) => nesne === "egikKuvvet" |
 function Sayi({ etiket, deger, min, max, adim = 1, onDegis, onOdak, devreDisi }: {
   etiket: string; deger: number; min: number; max: number; adim?: number; onDegis: (v: number) => void; onOdak: () => void; devreDisi?: boolean;
 }) {
+  const [taslak, setTaslak] = useState<string | null>(null);
+  const sayi = (metin: string) => metin.trim() ? Number(metin.replace(",", ".")) : NaN;
   return (
     <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
       {etiket}
       <input
-        type="number" aria-label={etiket} value={Math.round(deger * 100) / 100} min={min} max={max} step={adim} disabled={devreDisi}
+        type="number" aria-label={etiket} value={taslak ?? Math.round(deger * 100) / 100} min={min} max={max} step={adim} disabled={devreDisi}
         onFocus={onOdak}
-        onChange={(e) => { const v = Number(e.target.value.replace(",", ".")); if (Number.isFinite(v)) onDegis(Math.min(max, Math.max(min, v))); }}
+        onChange={(e) => {
+          const metin = e.target.value;
+          setTaslak(metin);
+          const v = sayi(metin);
+          if (Number.isFinite(v) && v >= min && v <= max) onDegis(v);
+        }}
+        onBlur={(e) => {
+          const v = sayi(e.target.value);
+          if (Number.isFinite(v) && (v < min || v > max)) onDegis(Math.min(max, Math.max(min, v)));
+          setTaslak(null);
+        }}
         className="w-16 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px] disabled:bg-slate-100 disabled:text-slate-400"
       />
     </label>
@@ -42,6 +54,9 @@ function Kaydirici({ etiket, deger, min, max, adim, onDegis, onOdak, goster }: {
     <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
       {etiket}
       <input type="range" aria-label={etiket} min={min} max={max} step={adim} value={deger} onPointerDown={onOdak}
+        onKeyDown={(e) => {
+          if (!e.repeat && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(e.key)) onOdak();
+        }}
         onChange={(e) => onDegis(Number(e.target.value))} className="w-28" />
       <span className="w-10 text-slate-500">{goster ?? yaz(deger)}</span>
     </label>
@@ -107,10 +122,16 @@ function EgikKuvvetPaneli({ sekil, guncelle, tarihceyeKaydet }: Ortak) {
 // ── Optik ──────────────────────────────────────────────────────────────────
 
 function OptikPaneli({ sekil, guncelle, tarihceyeKaydet }: Ortak) {
-  const v: OptikVerisi = sekil.optik && optikVerisiGecerliMi(sekil.optik) ? sekil.optik : varsayilanOptik();
+  const v: OptikVerisi = sekil.optik && optikVerisiGecerliMi(sekil.optik) ? sekil.optik : varsayilanOptik(optikGorunumAyarlari(true));
   const yazV = (yama: Partial<OptikVerisi>) => guncelle({ optik: { ...v, ...yama } });
   const r = optikHesapla(v);
   const ayna = aynaMi(v.tur);
+  const ogrenciGorunumu = !v.goruntu && !v.bilgi && !Object.values(v.isinlar).some(Boolean);
+  const ogretmenGorunumu = v.goruntu && v.bilgi && v.isinlar.paralel && v.isinlar.odak && v.isinlar.merkez;
+  const gorunumuSec = (ogretmen: boolean) => {
+    tarihceyeKaydet();
+    yazV(optikGorunumAyarlari(ogretmen));
+  };
   const isin = (anahtar: keyof OptikVerisi["isinlar"]) => { tarihceyeKaydet(); yazV({ isinlar: { ...v.isinlar, [anahtar]: !v.isinlar[anahtar] } }); };
   return (
     <div className="flex flex-col gap-2" data-testid="optik-paneli">
@@ -126,6 +147,10 @@ function OptikPaneli({ sekil, guncelle, tarihceyeKaydet }: Ortak) {
         <Sayi etiket="Cisim boyu" deger={v.boy} min={0.1} max={100} adim={0.5} onOdak={tarihceyeKaydet} onDegis={(boy) => yazV({ boy })} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
+        <TogglePill aktif={ogrenciGorunumu} onClick={() => gorunumuSec(false)}>Öğrenci görünümü</TogglePill>
+        <TogglePill aktif={ogretmenGorunumu} onClick={() => gorunumuSec(true)}>Öğretmen görünümü</TogglePill>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
         <span className={BASLIK}>Işınlar</span>
         <TogglePill aktif={v.isinlar.paralel} onClick={() => isin("paralel")}>Paralel gelen</TogglePill>
         <TogglePill aktif={v.isinlar.odak} onClick={() => isin("odak")}>Odaktan gelen</TogglePill>
@@ -136,10 +161,10 @@ function OptikPaneli({ sekil, guncelle, tarihceyeKaydet }: Ortak) {
         <TogglePill aktif={v.isaretler} onClick={() => { tarihceyeKaydet(); yazV({ isaretler: !v.isaretler }); }}>{ayna ? "M, F, T" : "2F, F, O"}</TogglePill>
         <TogglePill aktif={v.bilgi} onClick={() => { tarihceyeKaydet(); yazV({ bilgi: !v.bilgi }); }}>Hesap yazısı</TogglePill>
       </div>
-      <p className="text-[10px] leading-snug text-slate-500" data-testid="optik-ozet">
+      {v.bilgi && <p className="text-[10px] leading-snug text-slate-500" data-testid="optik-ozet">
         1/f = 1/dₒ + 1/dᵢ (f = {yaz(r.f)}): {r.sonsuz ? "cisim odakta, görüntü sonsuzda." : `dᵢ = ${yaz(r.di)}, büyütme m = ${yaz(r.m)} → ${optikNitelik(v)}.`}
         {" "}Sanal görüntü ve ışın uzantıları kesikli çizilir.
-      </p>
+      </p>}
     </div>
   );
 }

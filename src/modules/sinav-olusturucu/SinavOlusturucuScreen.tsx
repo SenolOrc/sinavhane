@@ -76,6 +76,7 @@ import {
   pngGenislikPx,
   gorselYerlesimHesapla,
   htmlToText,
+  soruKokuDoluMu,
   mantiksalSoruGruplari,
   mantiksalSoruGrubunuHedefeTasi,
   mantiksalSoruGrubunuSil,
@@ -1941,7 +1942,7 @@ export function SinavOlusturucuScreen() {
 
   function metinSoruEkle(taslak: MetinTaslak, devamMi: boolean) {
     const html = htmlTemizle(taslak.html).trim();
-    if (!htmlToText(html)) {
+    if (!soruKokuDoluMu(html)) {
       if (!devamMi) setMetinModalAcik(false);
       return;
     }
