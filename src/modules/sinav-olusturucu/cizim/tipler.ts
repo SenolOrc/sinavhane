@@ -53,7 +53,7 @@ export type FizikNesnesi =
   | "kutle" | "kure" | "egikDuzlem" | "makara" | "araba" | "nokta" | "yay" | "kap"
   | "duvar" | "zemin" | "tavan"
   // Elektrik
-  | "direnc" | "pil" | "ampul" | "anahtarAcik" | "anahtarKapali" | "kondansator"
+  | "direnc" | "pil" | "acKaynak" | "ampul" | "anahtarAcik" | "anahtarKapali" | "kondansator"
   | "bobin" | "ampermetre" | "voltmetre"
   // Optik
   | "mercekTumsek" | "mercekCukur" | "aynaCukur" | "aynaTumsek" | "aynaDuzlem" | "prizma"
@@ -77,8 +77,9 @@ export type FizikNesnesi =
   | "ucgenABC" | "dikUcgen" | "benzerUcgen" | "cemberGeo" | "cokgenAd" | "aciYayi" | "dikAci" | "esIsaret"
   // v1.2 geometri (bkz. `geometriEk.ts`): doğruda açılar, özel dörtgenler, 3B katı cisimler, kağıt katlama.
   | "dogrudaAcilar" | "dortgenGeo" | "katiCisim" | "kagitKatlama" | "cografyaSekil" | "fizikSekil"
-  // Fizik ek şekilleri (bkz. `fizikEk.ts`): ışın ok, halka akım, solenoid, düz tel alanı, ⊗/⊙ alanı, girişim, enerji düzeyi, devre düğümü.
+  // Fizik ek şekilleri (bkz. `fizikEk.ts`): ışın ok, halka akım, solenoid, düz tel alanı, ⊗/⊙ alanı, girişim, enerji düzeyi, devre düğümü, transformatör, paralel levha, ölçü oku.
   | "isinOk" | "halkaAkim" | "solenoid" | "telAlan" | "alanNokta" | "akimliTel" | "dalgaGirisim" | "enerjiDuzeyi" | "dugum"
+  | "transformator" | "paralelLevha" | "olcuOku"
   // v1.2 hesaplı hazır sahneler (bkz. `fizikSahneler.ts`, `optik.ts`, `sivi.ts`): eğik düzlemde kuvvetler, asal eksenli optik düzenek, sıvı kapları.
   | "egikKuvvet" | "optikDuzenek" | "siviKabi";
 

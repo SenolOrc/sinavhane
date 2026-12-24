@@ -379,7 +379,7 @@ test("PNG kırpma payı: sahnelerin mürekkebi içerik sınırında", () => {
   denenecek.push(["kaldirma-kuvvet", [siviSekli({ tur: "kaldirma", seviye: 0.6, xBatma: 0.4, zOran: 3, adlar: ["X", "Y", "Z"], kuvvet: true })]]);
   for (const [ad, ham] of denenecek) {
     const sekiller = ham.map((s) => (s.tur === "baglayici" ? s
-      : s.tur === "dogru" ? { ...s, x1: s.x1 + 200, x2: s.x2 + 200, y1: s.y1 + 150, y2: s.y2 + 150 }
+      : s.tur === "dogru" ? { ...s, x1: s.x1 + 200, x2: s.x2 + 200, y1: s.y1 + 150, y2: s.y2 + 150, ...(s.kavis ? { kavis: { x: s.kavis.x + 200, y: s.kavis.y + 150 } } : {}) }
       : { ...s, x: (s as FizikSekli).x + 200, y: (s as FizikSekli).y + 150 })) as Sekil[];
     const sabitle = sekiller.map((s) => (s.tur === "baglayici" ? { ...s, kaynak: "sekilId" in s.kaynak ? s.kaynak : { x: s.kaynak.x + 200, y: s.kaynak.y + 150 }, hedef: "sekilId" in s.hedef ? s.hedef : { x: s.hedef.x + 200, y: s.hedef.y + 150 } } : s));
     const tuval = tuvalUret(W, H);

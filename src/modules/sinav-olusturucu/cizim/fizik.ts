@@ -75,6 +75,7 @@ export const FIZIK_TANIMLARI: Record<FizikNesnesi, FizikTanimi> = {
   tavan: { ad: "Tavan", grup: "mekanik", w: 300, h: 22, etiketYeri: "ust", etiket: "", ipucu: "Taralı tavan — makara/yay asmak için" },
   direnc: { ad: "Direnç", grup: "elektrik", w: 100, h: 34, etiketYeri: "ust", etiket: "R", ipucu: "Zikzaklı direnç" },
   pil: { ad: "Pil / Üreteç", grup: "elektrik", w: 80, h: 44, etiketYeri: "ust", etiket: "\\varepsilon", ipucu: "Uzun çizgi (+), kısa kalın çizgi (−). Çevir ile kutup değişir" },
+  acKaynak: { ad: "AC kaynak (~)", grup: "elektrik", w: 80, h: 44, etiketYeri: "ust", etiket: "V", elips: true, ipucu: "Alternatif gerilim kaynağı (~); transformatör ve AC devreleri için", aramaKelimeleri: ["ac", "alternatif akım", "alternatif gerilim", "kaynak", "üreteç", "transformatör", "sinüs"] },
   ampul: { ad: "Ampul", grup: "elektrik", w: 90, h: 44, etiketYeri: "ust", etiket: "L", elips: true, ipucu: "Çarpılı daire" },
   anahtarAcik: { ad: "Anahtar (açık)", grup: "elektrik", w: 90, h: 36, etiketYeri: "ust", etiket: "K", ipucu: "Açık anahtar" },
   anahtarKapali: { ad: "Anahtar (kapalı)", grup: "elektrik", w: 90, h: 36, etiketYeri: "ust", etiket: "K", ipucu: "Kapalı anahtar" },
@@ -129,6 +130,9 @@ export const FIZIK_TANIMLARI: Record<FizikNesnesi, FizikTanimi> = {
   dalgaGirisim: { ad: "Girişim deseni", grup: "optik", w: 270, h: 180, etiketYeri: "alt", etiket: "", ipucu: "İki kaynaklı dalga girişimi: dalga cepheleri ve (isteğe bağlı) sönüm çizgileri" },
   enerjiDuzeyi: { ad: "Enerji düzeyleri", grup: "optik", ekGruplar: ["diger"], w: 290, h: 210, etiketYeri: "alt", etiket: "", ipucu: "Bohr/atom enerji düzeyleri ve geçiş okları (ışıma/soğurma); düzeyleri panelden yazın" },
   dugum: { ad: "Düğüm noktası", grup: "elektrik", w: 11, h: 11, etiketYeri: "ust", etiket: "", elips: true, ipucu: "Devrede T-bağlantı noktası (dolu nokta); teller buna bağlanır" },
+  transformator: { ad: "Transformatör", grup: "elektrik", w: 200, h: 130, etiketYeri: "alt", etiket: "", ipucu: "Demir çekirdekli transformatör: primer/sekonder sarım sayısı, tekli/ikili (K–L–M–N) ve akı çizgisi panelden", aramaKelimeleri: ["transformatör", "trafo", "sarım", "primer", "sekonder", "çekirdek", "ac", "gerilim"] },
+  paralelLevha: { ad: "Paralel levha", grup: "elektrik", w: 180, h: 130, etiketYeri: "ust", etiket: "", ipucu: "+ / − yüklü paralel levhalar; düzgün E okları, dikey/yatay yön, kutup çevirme ve eşit bölmeler panelden", aramaKelimeleri: ["paralel levha", "elektrik alan", "yüklü levha", "potansiyel", "sığaç", "sapma", "E"] },
+  olcuOku: { ad: "Ölçü oku (d)", grup: "vektor", ekGruplar: ["elektrik", "mekanik", "geometri"], w: 120, h: 24, etiketYeri: "ust", etiket: "d", ipucu: "İki uçlu mesafe / uzunluk oku (d, 2d, L, h); döndürerek düşey ya da eğik kullanın", aramaKelimeleri: ["ölçü", "mesafe", "uzaklık", "uzunluk", "d", "2d", "L", "h", "ok"] },
   // v1.2 hesaplı düzenekler (hazır ayarlı sürümleri "Hazır Soru Sahneleri"nde: sahneler.ts)
   egikKuvvet: { ad: "Eğik düzlem + kuvvet bileşenleri", grup: "mekanik", w: 320, h: 185, etiketYeri: "alt", etiket: "", ipucu: "α, m, μ panelden; mg, mg·sinα, mg·cosα, N, fs okları kuvvetle orantılı (g = 10). Kütle yüzeye paralel", aramaKelimeleri: ["eğik düzlem", "kuvvet", "bileşen", "normal", "sürtünme", "mg sin", "mg cos"] },
   optikDuzenek: { ad: "Optik ışın düzeneği", grup: "optik", w: 460, h: 220, etiketYeri: "alt", etiket: "", ipucu: "Çukur/tümsek ayna, ince/kalın kenarlı mercek; asal eksen, 2F–F–O–F–2F, KL cismi, özel ışınlar; görüntü 1/f = 1/dₒ + 1/dᵢ ile otomatik", aramaKelimeleri: ["optik", "ayna", "mercek", "çukur ayna", "tümsek ayna", "odak", "asal eksen", "görüntü", "ışın"] },
@@ -673,6 +677,22 @@ function govdeCiz(ctx: CanvasRenderingContext2D, s: FizikSekli) {
       cizgi(ctx, cx + g, cy - h * 0.22, cx + g, cy + h * 0.22);
       return;
     }
+    case "acKaynak": {
+      const r = Math.min(h / 2, w * 0.3);
+      cizgi(ctx, x, cy, cx - r, cy);
+      cizgi(ctx, cx + r, cy, x + w, cy);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      doldurVeCiz(ctx, s.dolgu);
+      const sx = r * 0.56;
+      const sy = r * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(cx - sx, cy);
+      ctx.bezierCurveTo(cx - sx * 0.5, cy - sy * 1.45, cx - sx * 0.05, cy - sy * 0.35, cx, cy);
+      ctx.bezierCurveTo(cx + sx * 0.05, cy + sy * 0.35, cx + sx * 0.5, cy + sy * 1.45, cx + sx, cy);
+      ctx.stroke();
+      return;
+    }
     case "ampul": {
       const r = Math.min(h / 2, w * 0.3);
       cizgi(ctx, x, cy, cx - r, cy);
@@ -881,6 +901,7 @@ function govdeCiz(ctx: CanvasRenderingContext2D, s: FizikSekli) {
       geometriIsaretiCiz(ctx, s);
       return;
     case "isinOk": case "halkaAkim": case "solenoid": case "telAlan": case "alanNokta": case "akimliTel": case "dalgaGirisim": case "enerjiDuzeyi":
+    case "transformator": case "paralelLevha": case "olcuOku":
       fizikEkCiz(ctx, s);
       return;
     case "egikKuvvet":
