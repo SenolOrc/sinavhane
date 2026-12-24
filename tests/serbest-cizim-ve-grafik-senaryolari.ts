@@ -55,11 +55,11 @@ function grafikSekli(grafik: GrafikVerisi): FizikSekli {
   const t = grafikNoktaTutamaclari(s);
   dogrula(t.length === 3, `a–t grafiğinde 3 evre tutamacı olmalı (${t.length})`);
   const penc = grafikPenceresi(s, s.grafik!);
-  const hedefY = s.y + s.h - ((10 - penc.yMin) / (penc.yMax - penc.yMin)) * s.h;
+  const hedefY = s.y + s.h - ((2 - penc.yMin) / (penc.yMax - penc.yMin)) * s.h;
   const yeni = grafikNoktaTasi(s, 0, 0, { x: t[0].x, y: hedefY }, penc);
   dogrula(yeni && yeni.egriler[0].tur === "hareket", "a–t sürükleme sonrası hareket kalmalı");
   if (yeni && yeni.egriler[0].tur === "hareket") {
-    dogrula(Math.abs(yeni.egriler[0].evreler[0].ivme - 10) < 0.01, `1. evre ivmesi 10 olmalı (${yeni.egriler[0].evreler[0].ivme})`);
+    dogrula(Math.abs(yeni.egriler[0].evreler[0].ivme - 2) < 0.01, `1. evre ivmesi 2 olmalı (${yeni.egriler[0].evreler[0].ivme})`);
   }
   console.log("✓ a–t (ivme) grafiği evre sürükleme");
 }
