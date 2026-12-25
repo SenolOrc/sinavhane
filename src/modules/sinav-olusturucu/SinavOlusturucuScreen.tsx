@@ -2724,45 +2724,32 @@ export function SinavOlusturucuScreen() {
             <span className="truncate">{adHatasi || autosaveDurum}</span>
           </p>
         </div>
-        <nav aria-label="Sınav işlemleri" className="flex flex-wrap items-center justify-end gap-2">
+        <nav aria-label="Sınav işlemleri" className="flex flex-wrap items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={sinavlarimaGit}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
-            <FolderOpen size={15} /> Sınavlarım
+            <FolderOpen size={14} /> Sınavlarım
           </button>
           <button
             type="button"
             onClick={() => void yeniSinavaBasla()}
             disabled={yeniSinavIsleniyor}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
           >
-            <Plus size={15} /> {yeniSinavIsleniyor ? "Açılıyor…" : "Yeni sınav"}
+            <Plus size={14} /> {yeniSinavIsleniyor ? "Açılıyor…" : "Yeni sınav"}
           </button>
           <button
             type="button"
             onClick={() => setYardimAcik(true)}
             aria-label="Kısayollar ve ipuçları"
             title="Kısayollar ve ipuçları"
-            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
+            className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
           >
-            <HelpCircle size={16} />
+            <HelpCircle size={15} />
           </button>
-          <div role="group" aria-label="Soru araçları" className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
-          <div className="relative">
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={ustMenu === "ekle"}
-              onClick={(e) => ustMenuyuAcKapa("ekle", e.currentTarget)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-700"
-            >
-              <Plus size={15} /> Soru ekle
-            </button>
-            {ustMenu === "ekle" && soruEkleMenusu()}
-          </div>
-          </div>
+          <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden="true" />
           {/* Geri al/ileri al ARAÇ ÇUBUĞUNDA, menüde değil.
               Sebep bir kolaylık değil, erişilebilirlik boşluğu: yan panel
               1680px ALTINDA gerçek bir modal (`aria-modal`) ve global Ctrl+Z
@@ -2772,16 +2759,16 @@ export function SinavOlusturucuScreen() {
               kısayol, ne düğme. Üst şerit panelin dışında olduğu için bu iki
               düğme panel açıkken de tıklanabilir. Ctrl+Z'nin modal kuralına
               DOKUNULMADI; o kural doğru. */}
-          <div role="group" aria-label="Geri alma araçları" className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+          <div role="group" aria-label="Geri alma araçları" className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
             <button
               type="button"
               onClick={geriAl}
               disabled={geriSayisi === 0}
               title={geriSayisi > 0 ? `Geri al · ${geriSayisi} adım (${kisayol("Ctrl+Z")})` : "Geri alınacak adım yok"}
               aria-label={geriSayisi > 0 ? `Geri al, ${geriSayisi} adım` : "Geri al, geri alınacak adım yok"}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
             >
-              <RotateCcw size={16} />
+              <RotateCcw size={15} />
             </button>
             <button
               type="button"
@@ -2789,22 +2776,61 @@ export function SinavOlusturucuScreen() {
               disabled={ileriSayisi === 0}
               title={ileriSayisi > 0 ? `İleri al · ${ileriSayisi} adım (${kisayol("Ctrl+Shift+Z")})` : "İleri alınacak adım yok"}
               aria-label={ileriSayisi > 0 ? `İleri al, ${ileriSayisi} adım` : "İleri al, ileri alınacak adım yok"}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
             >
-              <RotateCw size={16} />
+              <RotateCw size={15} />
             </button>
           </div>
-          <div role="group" aria-label="Sınav ve çıktı araçları" className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+          <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden="true" />
+          <div role="group" aria-label="Soru araçları" className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={ustMenu === "ekle"}
+              onClick={(e) => ustMenuyuAcKapa("ekle", e.currentTarget)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700"
+            >
+              <Plus size={15} /> Soru ekle
+            </button>
+            {ustMenu === "ekle" && soruEkleMenusu()}
+          </div>
+          <div role="group" aria-label="Sınav ve çıktı araçları" className="flex items-center gap-1.5">
           <button
             ref={(el) => { if (yanPanelModu === "ayarlar") yanPanelAciciRef.current = el; }}
             type="button"
             onClick={(e) => yanPaneliAc("ayarlar", e.currentTarget)}
             aria-haspopup="dialog"
             aria-expanded={yanPanelModu === "ayarlar"}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
-            <Settings size={15} /> Ayarlar
+            <Settings size={14} /> Ayarlar
           </button>
+          <div role="group" aria-label="Dosya araçları" className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={ustMenu === "dosya"}
+              onClick={(e) => ustMenuyuAcKapa("dosya", e.currentTarget)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              <Save size={14} /> Kaydet / Yükle
+            </button>
+            {ustMenu === "dosya" && (
+              <div ref={ustMenuRef} role="menu" aria-label="Taslak dosyası işlemleri" style={menuKonumStili} className={`${menuKonumSinifi} absolute right-0 z-40 w-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl`}>
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setUstMenu(null); taslagiDosyayaKaydet(); }} disabled={sorular.length === 0} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"><Download size={14} /> Dosyaya kaydet</button>
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setUstMenu(null); taslakFileInputRef.current?.click(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50"><Upload size={14} /> Dosyadan aç</button>
+                {/* PDF indirme, yazdırma diyaloğunun "PDF olarak kaydet"
+                    seçeneğine dayanır (macOS'ta sol altta, Windows'ta
+                    "Microsoft Print to PDF"). Ayrı bir PDF üretici YOK: ne
+                    wry ne tauri hazır bir API veriyor, JS kütüphanesi ise
+                    kâğıdı görüntüye çevirip metni seçilemez hâle getirirdi.
+                    Bu yol çıktının birebir aynısını verir. */}
+                <div className="my-1 border-t border-slate-100" />
+                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setUstMenu(null); pdfYazdir(); }} disabled={gorunenSorular.length === 0 || yazdiriliyor} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"><FileDown size={14} /> {yazdiriliyor ? "Hazırlanıyor…" : "Yazdır / PDF olarak kaydet"}</button>
+                <p className="px-3 pb-1 text-[10px] leading-relaxed text-slate-400">Açılan pencerede hedef olarak “PDF olarak kaydet”i seçin.</p>
+              </div>
+            )}
+          </div>
           {/* Yazdır: TEST kipinde açılır menü, yazılıda düz düğme.
               Öğretmen "yazdır dediğimde cevaplı/cevapsız seçemiyorum" dedi —
               seçenekler yalnız Ayarlar → Çıktı bölümünün içindeydi, yani asıl
@@ -2818,9 +2844,9 @@ export function SinavOlusturucuScreen() {
                 aria-expanded={ustMenu === "yazdir"}
                 onClick={(e) => ustMenuyuAcKapa("yazdir", e.currentTarget)}
                 disabled={gorunenSorular.length === 0 || yazdiriliyor}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
               >
-                <Printer size={15} /> {yazdiriliyor ? "Hazırlanıyor" : "Yazdır"}
+                <Printer size={14} /> {yazdiriliyor ? "Hazırlanıyor" : "Yazdır"}
               </button>
               {ustMenu === "yazdir" && (
                 <div ref={ustMenuRef} role="menu" aria-label="Yazdırma seçenekleri" style={menuKonumStili} className={`${menuKonumSinifi} absolute right-0 z-40 w-64 overflow-y-auto space-y-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl`}>
@@ -2846,45 +2872,17 @@ export function SinavOlusturucuScreen() {
               type="button"
               onClick={pdfYazdir}
               disabled={gorunenSorular.length === 0 || yazdiriliyor}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
             >
-              <Printer size={15} /> {yazdiriliyor ? "Hazırlanıyor" : "Yazdır"}
+              <Printer size={14} /> {yazdiriliyor ? "Hazırlanıyor" : "Yazdır"}
             </button>
           )}
-          </div>
-          <div role="group" aria-label="Dosya araçları" className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
-          <div className="relative">
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={ustMenu === "dosya"}
-              onClick={(e) => ustMenuyuAcKapa("dosya", e.currentTarget)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <Save size={15} /> Kaydet / Yükle
-            </button>
-            {ustMenu === "dosya" && (
-              <div ref={ustMenuRef} role="menu" aria-label="Taslak dosyası işlemleri" style={menuKonumStili} className={`${menuKonumSinifi} absolute right-0 z-40 w-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl`}>
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setUstMenu(null); taslagiDosyayaKaydet(); }} disabled={sorular.length === 0} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"><Download size={14} /> Dosyaya kaydet</button>
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setUstMenu(null); taslakFileInputRef.current?.click(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50"><Upload size={14} /> Dosyadan aç</button>
-                {/* PDF indirme, yazdırma diyaloğunun "PDF olarak kaydet"
-                    seçeneğine dayanır (macOS'ta sol altta, Windows'ta
-                    "Microsoft Print to PDF"). Ayrı bir PDF üretici YOK: ne
-                    wry ne tauri hazır bir API veriyor, JS kütüphanesi ise
-                    kâğıdı görüntüye çevirip metni seçilemez hâle getirirdi.
-                    Bu yol çıktının birebir aynısını verir. */}
-                <div className="my-1 border-t border-slate-100" />
-                <button type="button" role="menuitem" tabIndex={-1} onClick={() => { setUstMenu(null); pdfYazdir(); }} disabled={gorunenSorular.length === 0 || yazdiriliyor} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"><FileDown size={14} /> {yazdiriliyor ? "Hazırlanıyor…" : "Yazdır / PDF olarak kaydet"}</button>
-                <p className="px-3 pb-1 text-[10px] leading-relaxed text-slate-400">Açılan pencerede hedef olarak “PDF olarak kaydet”i seçin.</p>
-              </div>
-            )}
           </div>
           {/* "Diğer işlemler" kebabı KALDIRILDI. İçinde üç madde vardı;
               geri al/ileri al üst şeride sabit düğme oldu, geriye tek bir
               "Soru seçimini bırak" kalmıştı. Tek maddelik bir açılır menü,
               eylemi bulmayı kolaylaştırmak yerine iki tıklık bir engel
               yapıyordu; o eylem artık Escape. */}
-          </div>
         </nav>
         </>)}
       </header>
@@ -2999,7 +2997,7 @@ export function SinavOlusturucuScreen() {
             ? "lg:grid-cols-[68px_minmax(0,1fr)] min-[1680px]:grid-cols-[68px_minmax(700px,1fr)_340px]"
             : "lg:grid-cols-[260px_minmax(0,1fr)] min-[1680px]:grid-cols-[280px_minmax(700px,1fr)_340px]"
       }`}>
-        <aside aria-label="Soru listesi" className={`flex min-h-0 flex-col ${telefonDuzeni ? "" : "overflow-hidden"} rounded-2xl border border-slate-200 bg-white shadow-sm ${odakKagit || (telefonDuzeni && (telefonSekme !== "sorular" || sorular.length === 0)) ? "hidden" : ""}`}>
+        <aside aria-label="Soru listesi" className={`flex min-h-0 flex-col ${telefonDuzeni ? "" : "overflow-hidden"} rounded-2xl border border-slate-200 bg-white shadow-sm ${odakKagit || (telefonDuzeni && (telefonSekme !== "sorular" || sorular.length === 0)) ? "hidden" : sorular.length === 0 ? "max-lg:hidden" : ""}`}>
           <div className="shrink-0 border-b border-slate-100 p-3">
             <div className="flex items-center justify-between gap-2">
               {!soruListesiDar && <PanelBaslik>Sorular</PanelBaslik>}
@@ -3227,6 +3225,7 @@ export function SinavOlusturucuScreen() {
               <BosCalismaAlani
                 onGorsel={() => fileInputRef.current?.click()}
                 onMetin={() => setMetinModalAcik(true)}
+                onCizim={() => setCizimModal({})}
                 onKirpma={() => pdfFileInputRef.current?.click()}
               />
             ) : (

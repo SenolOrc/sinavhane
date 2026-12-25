@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { FileImage, Scissors, Type, UploadCloud } from "lucide-react";
+import { FileImage, PenTool, Scissors, Type, UploadCloud } from "lucide-react";
 
 import { INPUT_CLASS } from "../constants";
 
@@ -18,35 +18,46 @@ import { kisayol } from "../lib/kisayol";
 export function BosCalismaAlani({
   onGorsel,
   onMetin,
+  onCizim,
   onKirpma,
 }: {
   onGorsel: () => void;
   onMetin: () => void;
+  onCizim?: () => void;
   onKirpma: () => void;
 }) {
   return (
-    <div className="flex h-[calc(100vh-190px)] min-h-[460px] max-sm:h-auto max-sm:min-h-0 max-sm:py-8 items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white">
-      <div className="max-w-xl px-6 text-center">
-        <UploadCloud size={60} className="mx-auto text-slate-300" />
-        <h2 className="mt-4 text-lg font-bold text-slate-700">
+    <div className="flex h-[calc(100vh-210px)] min-h-[340px] max-sm:h-auto max-sm:min-h-0 max-sm:py-8 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/95 shadow-sm">
+      <div className="max-w-xl px-6 py-6 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-slate-400 ring-1 ring-slate-200/70">
+          <UploadCloud size={30} />
+        </div>
+        <h2 className="mt-3.5 text-lg font-bold text-slate-800">
           Yazılı kağıdını hazırlamaya başlayın
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          <span className="oa-fare-ipucu">Soru görseli ekleyin, metin soru yazın ya da ekran görüntüsü aldığınız
-          soruyu doğrudan <b>{kisayol("Ctrl+V")}</b> ile bu ekrana yapıştırın.</span>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+          <span className="oa-fare-ipucu">Görsel, şekil/grafik veya metin soru ekleyin ya da ekran görüntüsünü
+          doğrudan <b>{kisayol("Ctrl+V")}</b> ile yapıştırın.</span>
           <span className="oa-dokun-ipucu">Aşağıdaki düğmelerle ya da üstteki <b>Soru ekle</b> menüsünden görsel,
-          metin veya PDF'den soru ekleyin.</span> Sorular A4
-          kağıda gerçek ölçüleriyle yerleştirilir; her sayfanın ne kadar
-          dolduğunu üstteki çubuktan izleyebilirsiniz.
+          çizim, metin veya PDF'den soru ekleyin.</span>
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button
             type="button"
             onClick={onGorsel}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
           >
             <FileImage size={16} /> Soru Görseli Ekle
           </button>
+          {onCizim && (
+            <button
+              type="button"
+              onClick={onCizim}
+              className="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-4 py-2.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-100/70"
+            >
+              <PenTool size={16} /> Şekil / Grafik Çiz
+            </button>
+          )}
           <button
             type="button"
             onClick={onMetin}
@@ -57,7 +68,7 @@ export function BosCalismaAlani({
           <button
             type="button"
             onClick={onKirpma}
-            className="inline-flex items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100"
+            className="inline-flex items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
           >
             <Scissors size={16} /> PDF'den Soru Kes
           </button>
