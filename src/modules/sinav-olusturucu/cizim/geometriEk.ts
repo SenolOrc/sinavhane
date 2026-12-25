@@ -890,43 +890,114 @@ function katlamaCiz(ctx: CanvasRenderingContext2D, v: KatlamaVerisi, k: Kutu) {
     else etiketKoy(n, n.ad ?? "", T2, m2);
   });
   K.yeniNoktalar.forEach((n) => nok(T2(n)));
-  if (v.eslikGoster) eslikIsaretleriCiz(ctx, K, T2);
+  if (v.eslikGoster) eslikIsaretleriCiz(ctx, K, T2, v.eski);
   if (iki && v.baslik) fizikMetniCiz(ctx, "Şekil II", kutular[1].x + kutular[1].w / 2, k.y + k.h - 9, 15);
 }
 
+export type KatlamaEslikCifti = {
+  /** Katlama çizgisinin ucu (P) ve karşı ucu (O). */
+  p: Nokta;
+  o: Nokta;
+  /** P ucuna gerçek kenarla bağlı hareketli köşe (V) ve yansıması (V′). */
+  v: Nokta;
+  vy: Nokta;
+};
+
 /**
- * Katlamanın doğurduğu eşlikler: katlanan köşe V ile yansıması V′ için |VP| = |V′P| (çentik) ve
- * ∠VPQ = ∠V′PQ (yay). Çizginin ilk ucunda tek, ikinci ucunda çift çentik/yay kullanılır.
+ * Her katlama ucunda GERÇEK çokgen kenarı eşliğini bulur.
+ * Üçgen katlamada iki uç da aynı tek köşeye (V) bağlanır; dörtgen/çokgen katlamada
+ * (ör. karede F∈AD, E∈BC) her uç kendi bitişik köşesine (F→D, E→C) bağlanır —
+ * köşegen (ED) üzerinden yanlış çentik/yay çizilmez.
  */
-function eslikIsaretleriCiz(ctx: CanvasRenderingContext2D, K: ReturnType<typeof katlamaHesapla>, T: (p: Nokta) => Nokta) {
+export function katlamaEslikCiftleri(K: ReturnType<typeof katlamaHesapla>): KatlamaEslikCifti[] {
+  const cik: KatlamaEslikCifti[] = [];
   K.dogrular.forEach((L, i) => {
     const uclar = K.katlamaCizgileri[i];
-    if (!L.hareketli || uclar.length !== 2) return;
-    const V = L.hareketli, Vy = katlamaYansit(L, V);
+    const parca = K.hareketliParcalar[i];
+    if (uclar.length !== 2 || !parca || parca.length < 3) return;
     uclar.forEach((P, j) => {
-      const Ps = T(P), Os = T(uclar[1 - j]);
-      [V, Vy].forEach((X) => {
-        const Xs = T(X);
-        const uz = Math.hypot(Xs.x - Ps.x, Xs.y - Ps.y);
-        if (uz < 14) return;
-        const ux = (Xs.x - Ps.x) / uz, uy = (Xs.y - Ps.y) / uz;
-        const M = { x: (Xs.x + Ps.x) / 2, y: (Xs.y + Ps.y) / 2 };
-        ince(ctx, 0.9, () => {
+      const O = uclar[1 - j];
+      const idx = parca.findIndex((n) => yaklasik(n, P));
+      if (idx < 0) return;
+      const onceki = parca[(idx - 1 + parca.length) % parca.length];
+      const sonraki = parca[(idx + 1) % parca.length];
+      const V = yaklasik(onceki, O) ? sonraki : yaklasik(sonraki, O) ? onceki : null;
+      if (!V || yaklasik(V, P) || yaklasik(V, O)) return;
+      cik.push({ p: P, o: O, v: V, vy: katlamaYansit(L, V) });
+    });
+  });
+  return cik;
+}
+
+/**
+ * Katlamanın doğurduğu eşlikler: her katlama ucunda (P) bitişik gerçek kenar V ve yansıması V′ için
+ * |VP| = |V′P| (çentik) ve ∠VPO = ∠V′PO (yay). İlk uçta tek, ikinci uçta çift çentik/yay kullanılır.
+ */
+function eslikIsaretleriCiz(ctx: CanvasRenderingContext2D, K: ReturnType<typeof katlamaHesapla>, T: (p: Nokta) => Nokta, eskiGoster = true) {
+  const ciftler = katlamaEslikCiftleri(K);
+  const kesisimler = K.yeniNoktalar.map(T);
+  const enTemizT = (Ps: Nokta, Xs: Nokta, uz: number): number => {
+    const adaylar = [0.5, 0.36, 0.64, 0.28, 0.72];
+    let enIyi = 0.5;
+    let enUzak = -1;
+    for (const t of adaylar) {
+      if (t * uz < 10 || (1 - t) * uz < 10) continue;
+      const mx = Ps.x + (Xs.x - Ps.x) * t;
+      const my = Ps.y + (Xs.y - Ps.y) * t;
+      const d = kesisimler.length ? Math.min(...kesisimler.map((q) => Math.hypot(q.x - mx, q.y - my))) : 99;
+      if (t === 0.5 && d >= 13) return 0.5;
+      if (d > enUzak) { enUzak = d; enIyi = t; }
+    }
+    return enIyi;
+  };
+  const haloVeCiz = (yolCiz: () => void) => {
+    const lw = ctx.lineWidth;
+    const renk = ctx.strokeStyle;
+    ctx.save();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = lw + 2.4;
+    yolCiz();
+    ctx.strokeStyle = renk;
+    ctx.lineWidth = lw;
+    yolCiz();
+    ctx.restore();
+  };
+
+  ciftler.forEach((cift, idx) => {
+    const j = idx % 2;
+    const Ps = T(cift.p), Os = T(cift.o);
+    const katUz = Math.hypot(Os.x - Ps.x, Os.y - Ps.y);
+    const hedefler = eskiGoster ? [cift.v, cift.vy] : [cift.vy];
+    hedefler.forEach((X) => {
+      const Xs = T(X);
+      const uz = Math.hypot(Xs.x - Ps.x, Xs.y - Ps.y);
+      if (uz < 14) return;
+      const ux = (Xs.x - Ps.x) / uz, uy = (Xs.y - Ps.y) / uz;
+      const t = enTemizT(Ps, Xs, uz);
+      const M = { x: Ps.x + (Xs.x - Ps.x) * t, y: Ps.y + (Xs.y - Ps.y) * t };
+      ince(ctx, 0.9, () => {
+        haloVeCiz(() => {
           for (let c = 0; c <= j; c += 1) {
-            const o = (c - j / 2) * 4;
+            const o = (c - j / 2) * 3.8;
             ctx.beginPath();
             ctx.moveTo(M.x + ux * o - uy * 4.5, M.y + uy * o + ux * 4.5);
             ctx.lineTo(M.x + ux * o + uy * 4.5, M.y + uy * o - ux * 4.5);
             ctx.stroke();
           }
-          const a1 = Math.atan2(Os.y - Ps.y, Os.x - Ps.x), a2 = Math.atan2(Xs.y - Ps.y, Xs.x - Ps.x);
-          let d = a2 - a1;
-          while (d > Math.PI) d -= 2 * Math.PI;
-          while (d <= -Math.PI) d += 2 * Math.PI;
-          if (Math.abs(d) < 0.05) return;
+        });
+        const a1 = Math.atan2(Os.y - Ps.y, Os.x - Ps.x), a2 = Math.atan2(Xs.y - Ps.y, Xs.x - Ps.x);
+        let d = a2 - a1;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d <= -Math.PI) d += 2 * Math.PI;
+        if (Math.abs(d) < 0.08 || Math.abs(d) > Math.PI - 0.08) return;
+        const maxR = Math.min(uz, katUz) * 0.65;
+        let r0 = Math.max(6.5, Math.min(13, Math.min(uz, katUz) * 0.34));
+        const dr = Math.min(3.5, Math.max(2.5, r0 * 0.28));
+        if (r0 + j * dr > maxR) r0 = Math.max(5.5, maxR - j * dr);
+        haloVeCiz(() => {
           for (let c = 0; c <= j; c += 1) {
             ctx.beginPath();
-            ctx.arc(Ps.x, Ps.y, 15 + c * 4, a1, a1 + d, d < 0);
+            ctx.arc(Ps.x, Ps.y, r0 + c * dr, a1, a1 + d, d < 0);
             ctx.stroke();
           }
         });

@@ -5,7 +5,7 @@ import type { GeometriVerisi, Nokta, Sekil } from "../src/modules/sinav-olusturu
 import { KATLAMA_SABLONLARI, geometriVerisiGecerliMi } from "../src/modules/sinav-olusturucu/cizim/geometriSekilleri";
 import {
   dogruyuKagidaKirp, ekGeoGecerliMi, kagitDuzgunCokgen, kagitGenelUcgen, kagitKoseleri, kagitParalelkenar, kagitSerbest, kagitYamuk,
-  katDuzelt, katlamaHesapla, katlamaYansit, kucukTarafKosesi, sinirdaEnYakin, varsayilanKatlama,
+  katDuzelt, katlamaEslikCiftleri, katlamaHesapla, katlamaYansit, kucukTarafKosesi, sinirdaEnYakin, varsayilanKatlama,
 } from "../src/modules/sinav-olusturucu/cizim/geometriEk";
 import {
   geoYereldenDunyaya, katlamaCizgisiCiz, katlamaTutamacTasi, katlamaTutamaclari, katlananTarafiDegistir, katlanabilirMi, sekliKatlamayaDonustur,
@@ -306,6 +306,24 @@ test("yeni hazır katlama şablonları: geçerli, çizilir, geometrik özellikle
     }
   });
   dogrula(KATLAMA_SABLONLARI.length >= 9, "9 hazır katlama şablonu");
+});
+
+test("dörtgen katlamada eşlik işaretleri köşegene değil gerçek bitişik kenarlara (FD ve EC) çizilir", () => {
+  const kare: KatVeri["kagit"] = { tur: "kare", w: 10, h: 10, a: 10, p: 8, q: 6 };
+  // F ∈ DA, E ∈ BC → katlanan parça dörtgen (F-D-C-E): iki köşe (D ve C) birden katlanır.
+  const v = veri(kare, [adim({ kenar1: "DA", oran1: 0.25, kenar2: "BC", oran2: 0.8, hareketli: "D" })]);
+  const K = katlamaHesapla(v);
+  dogrula(K.hareketliParcalar[0].length === 4, `katlanan parça dörtgen olmalı (${K.hareketliParcalar[0].length})`);
+  const ciftler = katlamaEslikCiftleri(K);
+  dogrula(ciftler.length === 2, `iki katlama ucunda 2 eşlik çifti olmalı (${ciftler.length})`);
+  // İki uç farklı iki köşeye (D ve C) bağlanmalı — aynı köşe D'ye köşegen çekilmemeli!
+  dogrula(uz(ciftler[0].v, ciftler[1].v) > 1, "iki uç farklı komşu köşelere (D ve C) bağlanmalı");
+  for (const c of ciftler) {
+    yakin(uz(c.p, c.v), uz(c.p, c.vy), "|PV| = |PV′|");
+  }
+  const { ctx, cagrilar } = izlemeCtx();
+  sekilleriCiz(ctx, [{ id: "k-dortgen", tur: "fizik", nesne: "kagitKatlama", kalinlik: 2, x: 40, y: 40, w: 460, h: 260, geo: { ...v, eslikGoster: true } } as FizikSekli]);
+  dogrula(cagrilar.includes("arc"), "dörtgen katlamada eş açı yayları çizilmeli");
 });
 
 console.log(`Katlama v1.3 senaryoları: ${sayac} ✓`);
