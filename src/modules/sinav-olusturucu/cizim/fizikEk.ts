@@ -12,7 +12,10 @@ import { FIZIK_ETIKET_PUNTO, fizikMetniCiz, fizikMetniOlcu } from "./fizik";
 
 type FizikSekli = Extract<Sekil, { tur: "fizik" }>;
 
-export const FIZIK_EK_NESNELERI = ["isinOk", "halkaAkim", "solenoid", "telAlan", "alanNokta", "akimliTel", "dalgaGirisim", "enerjiDuzeyi"] as const;
+export const FIZIK_EK_NESNELERI = [
+  "isinOk", "halkaAkim", "solenoid", "telAlan", "alanNokta", "akimliTel", "dalgaGirisim", "enerjiDuzeyi",
+  "transformator", "paralelLevha", "olcuOku",
+] as const;
 export const fizikEkMi = (nesne: string) => (FIZIK_EK_NESNELERI as readonly string[]).includes(nesne);
 
 const TAM = Math.PI * 2;
@@ -571,6 +574,282 @@ function enerjiDuzeyiCiz(ctx: CanvasRenderingContext2D, s: FizikSekli, ek: Fizik
   });
 }
 
+// ── Transformatör ──────────────────────────────────────────────────────────
+// Demir çekirdek + primer/sekonder sarımlar; tekli ya da seri bağlı ikili (K–L–M–N).
+// Ayarlar (s.ek): sayi = primer sarım (2–12, varsayılan 4), sayi2 = sekonder sarım (2–12, varsayılan 8),
+// metin = "ikili" → iki çekirdekli K–L–M–N transformatör, ters = manyetik akı çizgisi (Φ),
+// metin2 = "-" → alt sarım etiketlerini gizle (özel etiketler için "N_1|N_2" ya da "K|L|M|N").
+
+function trafoSarimCiz(ctx: CanvasRenderingContext2D, bacakX: number, bacakW: number, yUst: number, yAlt: number, sarim: number, yon: "sol" | "sag") {
+  const adim = (yAlt - yUst) / sarim;
+  const xL = bacakX - 2.5;
+  const xR = bacakX + bacakW + 2.5;
+  const lw = ctx.lineWidth;
+  for (let i = 0; i < sarim; i += 1) {
+    const y0 = yUst + i * adim;
+    const y1 = y0 + adim;
+    // Arka ince kesikli geçiş
+    ctx.save();
+    ctx.lineWidth = Math.max(0.8, lw * 0.5);
+    ctx.strokeStyle = "#64748b";
+    ctx.setLineDash([2.5, 2.5]);
+    ctx.beginPath();
+    ctx.moveTo(xL + 2, y0 + adim * 0.16);
+    ctx.lineTo(xR - 2, y0 + adim * 0.05);
+    ctx.stroke();
+    ctx.restore();
+    // Ön kalın sarım (beyaz halo + koyu çizgi → çekirdeğin üstünden geçtiği net görünür)
+    const dCiz = () => {
+      ctx.beginPath();
+      if (yon === "sol") {
+        ctx.moveTo(xL, y0 + adim * 0.22);
+        ctx.bezierCurveTo(xL + bacakW * 0.25, y1 + adim * 0.18, xR - bacakW * 0.2, y1 + adim * 0.18, xR, y0 + adim * 0.58);
+      } else {
+        ctx.moveTo(xR, y0 + adim * 0.22);
+        ctx.bezierCurveTo(xR - bacakW * 0.25, y1 + adim * 0.18, xL + bacakW * 0.2, y1 + adim * 0.18, xL, y0 + adim * 0.58);
+      }
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = lw + 2.4;
+    dCiz();
+    ctx.strokeStyle = MUREKKEP;
+    ctx.lineWidth = lw;
+    dCiz();
+    ctx.restore();
+  }
+}
+
+function trafoCekirdekCiz(
+  ctx: CanvasRenderingContext2D,
+  x0: number, y0: number, cw: number, ch: number,
+  nSol: number, nSag: number,
+  dolgu: string | undefined, akiGoster: boolean,
+) {
+  const th = Math.max(11, Math.min(24, Math.min(cw, ch) * 0.17));
+  ctx.save();
+  ctx.fillStyle = dolgu ?? "#eef2f6";
+  ctx.fillRect(x0, y0, cw, ch);
+  ctx.strokeRect(x0, y0, cw, ch);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(x0 + th, y0 + th, cw - th * 2, ch - th * 2);
+  ctx.strokeRect(x0 + th, y0 + th, cw - th * 2, ch - th * 2);
+  if (akiGoster) {
+    ctx.save();
+    ctx.lineWidth = Math.max(0.9, ctx.lineWidth * 0.6);
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(x0 + th * 0.5, y0 + th * 0.5, cw - th, ch - th);
+    ctx.setLineDash([]);
+    ctx.fillStyle = MUREKKEP;
+    okBasi(ctx, x0 + cw / 2 + 5, y0 + th * 0.5, 0, 7);
+    okBasi(ctx, x0 + cw / 2 - 5, y0 + ch - th * 0.5, Math.PI, 7);
+    ctx.restore();
+  }
+  ctx.restore();
+  const sUst = y0 + th + Math.max(4, (ch - th * 2) * 0.08);
+  const sAlt = y0 + ch - th - Math.max(4, (ch - th * 2) * 0.08);
+  trafoSarimCiz(ctx, x0, th, sUst, sAlt, nSol, "sol");
+  trafoSarimCiz(ctx, x0 + cw - th, th, sUst, sAlt, nSag, "sag");
+  return { th, sUst, sAlt };
+}
+
+function transformatorCiz(ctx: CanvasRenderingContext2D, s: FizikSekli, ek: FizikEk) {
+  const { x, y, w, h } = s;
+  const ikili = ek.metin === "ikili";
+  const n1 = sinirla(ek.sayi, 4, 2, 12);
+  const n2 = sinirla(ek.sayi2, 8, 2, 12);
+  const aki = ek.ters === true;
+  const etiketGizli = ek.metin2 === "-" || s.id === "simge";
+  const altPay = etiketGizli ? 2 : 18;
+  const y0 = y + 3;
+  const ch = Math.max(32, h - altPay - 4);
+  const etiketler = (ek.metin2 && ek.metin2 !== "-" ? ek.metin2 : ikili ? "K|L|M|N" : "N_1|N_2").split("|");
+
+  if (!ikili) {
+    const ucPay = Math.max(12, w * 0.14);
+    const x0 = x + ucPay;
+    const cw = Math.max(44, w - ucPay * 2);
+    const { th, sUst, sAlt } = trafoCekirdekCiz(ctx, x0, y0, cw, ch, n1, n2, s.dolgu, aki);
+    // Sol ve sağ bağlantı uçları (devre telleri kenara tam oturur)
+    cizgi(ctx, x, sUst + 2, x0, sUst + 2);
+    cizgi(ctx, x, sAlt - 2, x0, sAlt - 2);
+    cizgi(ctx, x0 + cw, sUst + 2, x + w, sUst + 2);
+    cizgi(ctx, x0 + cw, sAlt - 2, x + w, sAlt - 2);
+    if (!etiketGizli) {
+      const ey = y + h - 7;
+      if (etiketler[0]?.trim()) fizikMetniCiz(ctx, etiketler[0].trim(), x0 + th / 2, ey, 14, "orta");
+      if (etiketler[1]?.trim()) fizikMetniCiz(ctx, etiketler[1].trim(), x0 + cw - th / 2, ey, 14, "orta");
+    }
+    return;
+  }
+
+  // Seri bağlı ikili transformatör (K–L ve M–N)
+  const ucPay = Math.max(8, w * 0.07);
+  const ara = Math.max(16, w * 0.14);
+  const cw = Math.max(36, (w - ucPay * 2 - ara) / 2);
+  const xA = x + ucPay;
+  const xB = xA + cw + ara;
+  const n3 = Math.max(2, Math.min(12, Math.round((n1 + n2) / 2)));
+  const a = trafoCekirdekCiz(ctx, xA, y0, cw, ch, n1, n2, s.dolgu, aki);
+  const b = trafoCekirdekCiz(ctx, xB, y0, cw, ch, n3, n2, s.dolgu, aki);
+  cizgi(ctx, x, a.sUst + 2, xA, a.sUst + 2);
+  cizgi(ctx, x, a.sAlt - 2, xA, a.sAlt - 2);
+  cizgi(ctx, xA + cw, a.sUst + 2, xB, b.sUst + 2);
+  cizgi(ctx, xA + cw, a.sAlt - 2, xB, b.sAlt - 2);
+  cizgi(ctx, xB + cw, b.sUst + 2, x + w, b.sUst + 2);
+  cizgi(ctx, xB + cw, b.sAlt - 2, x + w, b.sAlt - 2);
+  if (!etiketGizli) {
+    const ey = y + h - 7;
+    const xs = [xA + a.th / 2, xA + cw - a.th / 2, xB + b.th / 2, xB + cw - b.th / 2];
+    xs.forEach((px, i) => {
+      if (etiketler[i]?.trim()) fizikMetniCiz(ctx, etiketler[i].trim(), px, ey, 13, "orta");
+    });
+  }
+}
+
+// ── Paralel yüklü levhalar ─────────────────────────────────────────────────
+// Ayarlar (s.ek): metin = "yatay" → üst/alt levha (varsayılan dikey: sol/sağ),
+// ters = kutupları çevir (+/− ↔ −/+), sayi = düzgün E ok sayısı (0–6, varsayılan 4),
+// sayi2 = eşit aralıklı kesikli bölme çizgisi (0 = kapalı, 2–5 bölme).
+
+function artiEksiCiz(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, arti: boolean) {
+  ctx.save();
+  ctx.lineWidth = Math.max(1.2, ctx.lineWidth * 0.78);
+  cizgi(ctx, cx - r, cy, cx + r, cy);
+  if (arti) cizgi(ctx, cx, cy - r, cx, cy + r);
+  ctx.restore();
+}
+
+function paralelLevhaCiz(ctx: CanvasRenderingContext2D, s: FizikSekli, ek: FizikEk) {
+  const { x, y, w, h } = s;
+  const yatay = ek.metin === "yatay";
+  const ters = ek.ters === true;
+  const okAdet = sinirla(ek.sayi, 4, 0, 6);
+  const bolme = sinirla(ek.sayi2, 0, 0, 5);
+  const simge = s.id === "simge";
+  const isaretPay = simge ? 5 : 14;
+  const levhaK = Math.max(5, Math.min(9, Math.min(w, h) * 0.06));
+  const rIsaret = simge ? 2.4 : 4;
+
+  if (!yatay) {
+    const solX = x + isaretPay;
+    const sagX = x + w - isaretPay - levhaK;
+    const icSol = solX + levhaK;
+    const icSag = sagX;
+    // Levhalar
+    ctx.save();
+    ctx.fillStyle = s.dolgu ?? "#e2e8f0";
+    ctx.fillRect(solX, y, levhaK, h);
+    ctx.strokeRect(solX, y, levhaK, h);
+    ctx.fillRect(sagX, y, levhaK, h);
+    ctx.strokeRect(sagX, y, levhaK, h);
+    ctx.restore();
+    // Dış yüzlerde + / − işaretleri
+    const isaretSayi = simge ? 3 : Math.max(3, Math.min(6, Math.round(h / 26)));
+    for (let i = 0; i < isaretSayi; i += 1) {
+      const py = y + ((i + 0.5) / isaretSayi) * h;
+      artiEksiCiz(ctx, x + isaretPay * 0.45, py, rIsaret, !ters);
+      artiEksiCiz(ctx, x + w - isaretPay * 0.45, py, rIsaret, ters);
+    }
+    // Eşpotansiyel bölmeler (opsiyonel)
+    if (bolme >= 2 && icSag - icSol > 18) {
+      ctx.save();
+      ctx.lineWidth = Math.max(0.85, ctx.lineWidth * 0.55);
+      ctx.setLineDash([4, 4]);
+      for (let i = 1; i < bolme; i += 1) {
+        const bx = icSol + ((icSag - icSol) * i) / bolme;
+        cizgi(ctx, bx, y + 2, bx, y + h - 2);
+      }
+      ctx.restore();
+    }
+    // Düzgün E alan okları (+ → −)
+    if (okAdet > 0 && icSag - icSol > 20) {
+      const boy = simge ? 5 : 8;
+      ctx.save();
+      ctx.lineWidth = Math.max(0.95, ctx.lineWidth * 0.65);
+      for (let i = 0; i < okAdet; i += 1) {
+        const py = y + ((i + 0.5) / okAdet) * h;
+        const a = ters ? icSag - 8 : icSol + 8;
+        const b = ters ? icSol + 8 : icSag - 8;
+        ctx.setLineDash([5, 3.5]);
+        cizgi(ctx, a, py, b + (ters ? boy * 0.6 : -boy * 0.6), py);
+        ctx.setLineDash([]);
+        okBasi(ctx, b, py, ters ? Math.PI : 0, boy);
+      }
+      ctx.restore();
+    }
+    return;
+  }
+
+  // Yatay levhalar (üst / alt)
+  const ustY = y + isaretPay;
+  const altY = y + h - isaretPay - levhaK;
+  const icUst = ustY + levhaK;
+  const icAlt = altY;
+  ctx.save();
+  ctx.fillStyle = s.dolgu ?? "#e2e8f0";
+  ctx.fillRect(x, ustY, w, levhaK);
+  ctx.strokeRect(x, ustY, w, levhaK);
+  ctx.fillRect(x, altY, w, levhaK);
+  ctx.strokeRect(x, altY, w, levhaK);
+  ctx.restore();
+  const isaretSayi = simge ? 3 : Math.max(3, Math.min(6, Math.round(w / 32)));
+  for (let i = 0; i < isaretSayi; i += 1) {
+    const px = x + ((i + 0.5) / isaretSayi) * w;
+    artiEksiCiz(ctx, px, y + isaretPay * 0.45, rIsaret, !ters);
+    artiEksiCiz(ctx, px, y + h - isaretPay * 0.45, rIsaret, ters);
+  }
+  if (bolme >= 2 && icAlt - icUst > 18) {
+    ctx.save();
+    ctx.lineWidth = Math.max(0.85, ctx.lineWidth * 0.55);
+    ctx.setLineDash([4, 4]);
+    for (let i = 1; i < bolme; i += 1) {
+      const by = icUst + ((icAlt - icUst) * i) / bolme;
+      cizgi(ctx, x + 2, by, x + w - 2, by);
+    }
+    ctx.restore();
+  }
+  if (okAdet > 0 && icAlt - icUst > 20) {
+    const boy = simge ? 5 : 8;
+    ctx.save();
+    ctx.lineWidth = Math.max(0.95, ctx.lineWidth * 0.65);
+    for (let i = 0; i < okAdet; i += 1) {
+      const px = x + ((i + 0.5) / okAdet) * w;
+      const a = ters ? icAlt - 8 : icUst + 8;
+      const b = ters ? icUst + 8 : icAlt - 8;
+      ctx.setLineDash([5, 3.5]);
+      cizgi(ctx, px, a, px, b + (ters ? boy * 0.6 : -boy * 0.6));
+      ctx.setLineDash([]);
+      okBasi(ctx, px, b, ters ? -Math.PI / 2 : Math.PI / 2, boy);
+    }
+    ctx.restore();
+  }
+}
+
+// ── Ölçü / mesafe oku (d, 2d, L, h) ────────────────────────────────────────
+// Ayarlar (s.ek): ters = düz çizgi (varsayılan kesikli), sayi = 1 → uç çentikleri gizle.
+
+function olcuOkuCiz(ctx: CanvasRenderingContext2D, s: FizikSekli, ek: FizikEk) {
+  const { x, y, w, h } = s;
+  const cy = y + h / 2;
+  const boy = Math.max(6, Math.min(11, w * 0.16));
+  const centik = ek.sayi !== 1;
+  const centikYari = Math.min(h * 0.42, 9);
+  ctx.save();
+  ctx.lineWidth = Math.max(1.1, ctx.lineWidth * 0.78);
+  if (centik) {
+    cizgi(ctx, x, cy - centikYari, x, cy + centikYari);
+    cizgi(ctx, x + w, cy - centikYari, x + w, cy + centikYari);
+  }
+  if (!ek.ters) ctx.setLineDash([5, 4]);
+  if (w > boy * 1.6) cizgi(ctx, x + boy * 0.7, cy, x + w - boy * 0.7, cy);
+  ctx.setLineDash([]);
+  okBasi(ctx, x, cy, Math.PI, boy);
+  okBasi(ctx, x + w, cy, 0, boy);
+  ctx.restore();
+}
+
 // ── Dışa açık ──────────────────────────────────────────────────────────────
 
 /** Ek şekillerin gövdesi (dönüş/ayna `fizikCiz`de uygulanır). */
@@ -588,6 +867,9 @@ export function fizikEkCiz(ctx: CanvasRenderingContext2D, s: FizikSekli) {
     case "akimliTel": akimliTelCiz(ctx, s, ek); break;
     case "dalgaGirisim": dalgaGirisimCiz(ctx, s, ek); break;
     case "enerjiDuzeyi": enerjiDuzeyiCiz(ctx, s, ek); break;
+    case "transformator": transformatorCiz(ctx, s, ek); break;
+    case "paralelLevha": paralelLevhaCiz(ctx, s, ek); break;
+    case "olcuOku": olcuOkuCiz(ctx, s, ek); break;
     default: break;
   }
   ctx.restore();

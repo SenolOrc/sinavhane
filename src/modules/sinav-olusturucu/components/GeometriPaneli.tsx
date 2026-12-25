@@ -62,6 +62,7 @@ export const GEO_PANELLI_NESNELER = [
   "dogrudaAcilar", "dortgenGeo", "katiCisim", "kagitKatlama", "cografyaSekil", "fizikSekil",
   "aciYayi", "dikAci", "esIsaret",
   "isinOk", "halkaAkim", "solenoid", "telAlan", "alanNokta", "akimliTel", "dalgaGirisim", "enerjiDuzeyi",
+  "transformator", "paralelLevha", "olcuOku",
 ];
 
 export const geoPaneliVarMi = (nesne: string) => GEO_PANELLI_NESNELER.includes(nesne);
@@ -915,6 +916,43 @@ export function GeoEkPaneli({ sekil, guncelle, tarihceyeKaydet }: {
     );
   } else if (nesne === "enerjiDuzeyi") {
     icerik = <EnerjiPaneli ek={ek} ekYaz={ekYaz} tarihce={tarihceyeKaydet} />;
+  } else if (nesne === "transformator") {
+    const ikili = ek.metin === "ikili";
+    icerik = (
+      <div className="flex flex-wrap items-center gap-2" data-testid="geo-trafo-paneli">
+        <TogglePill aktif={!ikili} onClick={() => { tarihceyeKaydet(); ekYaz({ metin: "" }); }}>Tekli</TogglePill>
+        <TogglePill aktif={ikili} onClick={() => { tarihceyeKaydet(); ekYaz({ metin: "ikili" }); }}>İkili (K–L–M–N)</TogglePill>
+        <OndalikGirdisi etiket={ikili ? "Sol sarım (2–12)" : "N₁ sarım (2–12)"} deger={ek.sayi ?? 4} onOdak={tarihceyeKaydet} onDegis={(v) => v !== undefined && Number.isInteger(v) && v >= 2 && v <= 12 && ekYaz({ sayi: v })} />
+        <OndalikGirdisi etiket={ikili ? "Sağ sarım (2–12)" : "N₂ sarım (2–12)"} deger={ek.sayi2 ?? 8} onOdak={tarihceyeKaydet} onDegis={(v) => v !== undefined && Number.isInteger(v) && v >= 2 && v <= 12 && ekYaz({ sayi2: v })} />
+        <TogglePill aktif={ek.ters === true} onClick={() => { tarihceyeKaydet(); ekYaz({ ters: !ek.ters }); }}>Akı çizgisi</TogglePill>
+        <TogglePill aktif={ek.metin2 !== "-"} onClick={() => { tarihceyeKaydet(); ekYaz({ metin2: ek.metin2 === "-" ? "" : "-" }); }}>Sarım etiketleri</TogglePill>
+      </div>
+    );
+  } else if (nesne === "paralelLevha") {
+    const yatay = ek.metin === "yatay";
+    icerik = (
+      <div className="flex flex-wrap items-center gap-2" data-testid="geo-levha-paneli">
+        <TogglePill aktif={!yatay} onClick={() => { tarihceyeKaydet(); ekYaz({ metin: "" }); }}>Dikey (+ | −)</TogglePill>
+        <TogglePill aktif={yatay} onClick={() => { tarihceyeKaydet(); ekYaz({ metin: "yatay" }); }}>Yatay (+ / −)</TogglePill>
+        <TogglePill aktif={ek.ters === true} onClick={() => { tarihceyeKaydet(); ekYaz({ ters: !ek.ters }); }}>Kutupları çevir</TogglePill>
+        <span className={BASLIK}>E okları</span>
+        <SayiPil ad="Elektrik alan ok sayısı" deger={ek.sayi ?? 4} secenekler={[0, 3, 4, 5]} onSec={(n) => { tarihceyeKaydet(); ekYaz({ sayi: n }); }} />
+        <span className={BASLIK}>Bölme</span>
+        <SayiPil ad="Eşit bölme" deger={ek.sayi2 ?? 0} secenekler={[0, 2, 3, 4]} onSec={(n) => { tarihceyeKaydet(); ekYaz({ sayi2: n }); }} />
+      </div>
+    );
+  } else if (nesne === "olcuOku") {
+    icerik = (
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="geo-olcu-paneli">
+        <TogglePill aktif={ek.ters !== true} onClick={() => { tarihceyeKaydet(); ekYaz({ ters: false }); }}>Kesikli</TogglePill>
+        <TogglePill aktif={ek.ters === true} onClick={() => { tarihceyeKaydet(); ekYaz({ ters: true }); }}>Düz çizgi</TogglePill>
+        <TogglePill aktif={ek.sayi !== 1} onClick={() => { tarihceyeKaydet(); ekYaz({ sayi: ek.sayi === 1 ? 0 : 1 }); }}>Uç çentikleri</TogglePill>
+        <span className={BASLIK}>Etiket</span>
+        {["d", "2d", "L", "h", "x"].map((e) => (
+          <TogglePill key={e} aktif={sekil.etiket === e} onClick={() => { tarihceyeKaydet(); guncelle({ etiket: e }); }}>{e}</TogglePill>
+        ))}
+      </div>
+    );
   }
   return (
     <div className="mt-2 rounded-lg border border-brand-100 bg-white/70 p-2" data-testid="geo-ek-paneli">

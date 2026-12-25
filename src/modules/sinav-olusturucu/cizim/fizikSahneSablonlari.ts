@@ -178,6 +178,73 @@ export function devreSahnesi(baglanti: "seri" | "paralel" = "seri"): Sekil[] {
   return [...sekiller, ...teller];
 }
 
+// ── Elektromanyetizma birleşik sahneleri ───────────────────────────────────
+
+export function transformatorSahnesi(): Sekil[] {
+  const id = kimlikUretici("trf");
+  const tel = (k: Baglayici["kaynak"], h: Baglayici["hedef"]) => ip(id(), k, h, "dik");
+  const ac = fizik(id(), "acKaynak", 30, 72, 60, 40, { donus: 90, etiket: "V_p", etiketYeri: "alt" });
+  const trafo = fizik(id(), "transformator", 150, 30, 200, 130, { ek: { sayi: 4, sayi2: 8, metin2: "N_1|N_2" } });
+  const ampul = fizik(id(), "ampul", 410, 72, 60, 40, { donus: 90, etiket: "L", etiketYeri: "ust" });
+  return [
+    ac,
+    trafo,
+    ampul,
+    tel(uc(ac.id, "ust"), { x: 150, y: 58 }),
+    tel(uc(ac.id, "alt"), { x: 150, y: 118 }),
+    tel({ x: 350, y: 58 }, uc(ampul.id, "ust")),
+    tel({ x: 350, y: 118 }, uc(ampul.id, "alt")),
+  ];
+}
+
+export function paralelLevhaSahnesi(): Sekil[] {
+  const id = kimlikUretici("plv");
+  const tel = (k: Baglayici["kaynak"], h: Baglayici["hedef"]) => ip(id(), k, h, "dik");
+  const levha = fizik(id(), "paralelLevha", 90, 25, 230, 140, { ek: { metin: "yatay", sayi: 4, ters: false }, etiket: "E", etiketYeri: "ust" });
+  const pil = fizik(id(), "pil", 355, 73, 66, 44, { donus: 90, etiket: "V", etiketYeri: "ust" });
+  const yuk = fizik(id(), "yukArti", 24, 78, 34, 34, { etiket: "q", etiketYeri: "alt" });
+  const hiz = fizik(id(), "vektorHiz", 60, 83, 56, 24, { etiket: "v_0", etiketYeri: "ust" });
+  const yorunge: Sekil = {
+    id: id(), tur: "dogru", kalinlik: 2, x1: 90, y1: 95, x2: 318, y2: 132,
+    kavis: { x: 210, y: 95 }, okUcu: "son", cizgiTipi: "kesik",
+  };
+  const olcu = fizik(id(), "olcuOku", 90, 178, 230, 22, { etiket: "L", etiketYeri: "alt" });
+  return [
+    levha,
+    pil,
+    yuk,
+    hiz,
+    yorunge,
+    olcu,
+    tel({ x: 320, y: 44 }, uc(pil.id, "ust")),
+    tel({ x: 320, y: 146 }, uc(pil.id, "alt")),
+  ];
+}
+
+export function induksiyonRayiSahnesi(): Sekil[] {
+  const id = kimlikUretici("ind");
+  const alan = fizik(id(), "alanNokta", 20, 20, 340, 180, { ek: { ters: true, sayi: 6, sayi2: 4 }, etiket: "B", etiketYeri: "ust" });
+  const direnc = fizik(id(), "direnc", 24, 93, 96, 34, { donus: 90, etiket: "R", etiketYeri: "alt" });
+  const ustRay: Sekil = { id: id(), tur: "dogru", kalinlik: 2.5, x1: 72, y1: 62, x2: 340, y2: 62 };
+  const altRay: Sekil = { id: id(), tur: "dogru", kalinlik: 2.5, x1: 72, y1: 158, x2: 340, y2: 158 };
+  const cubuk = fizik(id(), "akimliTel", 180, 95, 126, 30, { donus: 90, ek: { ters: true, sayi: 8 }, etiket: "i", etiketYeri: "alt" });
+  const hiz = fizik(id(), "vektorHiz", 258, 98, 72, 24, { etiket: "v", etiketYeri: "ust" });
+  return [alan, ustRay, altRay, direnc, cubuk, hiz];
+}
+
+export function manyetikSapmaSahnesi(): Sekil[] {
+  const id = kimlikUretici("msp");
+  const alan = fizik(id(), "alanNokta", 120, 20, 260, 190, { ek: { ters: true, sayi: 5, sayi2: 4 }, etiket: "B", etiketYeri: "ust" });
+  const sinir: Sekil = { id: id(), tur: "dogru", kalinlik: 2, x1: 120, y1: 16, x2: 120, y2: 214, cizgiTipi: "kesik" };
+  const yuk = fizik(id(), "yukArti", 22, 124, 34, 34, { etiket: "q", etiketYeri: "alt" });
+  const hiz = fizik(id(), "vektorHiz", 58, 129, 60, 24, { etiket: "v", etiketYeri: "ust" });
+  const yorunge: Sekil = {
+    id: id(), tur: "dogru", kalinlik: 2, x1: 120, y1: 141, x2: 245, y2: 44,
+    kavis: { x: 225, y: 141 }, okUcu: "son", cizgiTipi: "kesik",
+  };
+  return [alan, sinir, yuk, hiz, yorunge];
+}
+
 // ── Tek hesaplı nesne hazırları ────────────────────────────────────────────
 
 /** Varsayılan ölçüler `FIZIK_TANIMLARI` ile aynı (döngü olmasın diye burada sayı). */
@@ -258,6 +325,34 @@ export const FIZIK_HAZIR_SAHNELER: FizikHazirSahne[] = [
     ipucu: "Üreteç (ε, r), anahtar, ana koldaki ampermetre, R₁ ∥ R₂, voltmetre üretecin uçlarında",
     aramaKelimeleri: ["devre", "elektrik devresi", "paralel", "direnç", "pil", "üreteç", "ampermetre", "voltmetre", "anahtar", "tel"],
     olustur: () => devreSahnesi("paralel"),
+  },
+  {
+    id: "transformator-devre",
+    ad: "Transformatör devresi (AC + ampul)",
+    ipucu: "AC kaynak (~), demir çekirdekli transformatör (N₁, N₂) ve çıkış ampulü; tüm parçalar ayrı ayrı düzenlenir",
+    aramaKelimeleri: ["transformatör", "trafo", "ac", "alternatif akım", "sarım", "primer", "sekonder", "ampul", "devre"],
+    olustur: transformatorSahnesi,
+  },
+  {
+    id: "paralel-levha-sapma",
+    ad: "Paralel levha: yüklü parçacık sapması",
+    ipucu: "+ / − yüklü paralel levhalar, üreteç (V), v₀ ile giren q yükü ve bükülebilir parabolik sapma yörüngesi",
+    aramaKelimeleri: ["paralel levha", "elektrik alan", "sapma", "yüklü levha", "potansiyel", "pil", "v0", "q"],
+    olustur: paralelLevhaSahnesi,
+  },
+  {
+    id: "induksiyon-rayi",
+    ad: "Manyetik alan: indüksiyon rayı (EMK)",
+    ipucu: "⊗ manyetik alanında U-rayı, R direnci, v hızıyla çekilen iletken çubuk; çubuk ve direnç serbestçe taşınır",
+    aramaKelimeleri: ["indüksiyon", "manyetik alan", "ray", "emk", "çubuk", "direnç", "lenz", "akım"],
+    olustur: induksiyonRayiSahnesi,
+  },
+  {
+    id: "manyetik-sapma",
+    ad: "Manyetik alanda yüklü parçacık sapması",
+    ipucu: "⊗ alan sınırına v hızıyla giren +q yükünün bükülebilir sapma yörüngesi; alan ⊗/⊙ panelden değişir",
+    aramaKelimeleri: ["manyetik alan", "manyetik kuvvet", "lorentz", "yüklü parçacık", "sapma", "yörünge", "q"],
+    olustur: manyetikSapmaSahnesi,
   },
   {
     id: "optik-cukur",

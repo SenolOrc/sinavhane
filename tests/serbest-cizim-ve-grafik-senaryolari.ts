@@ -19,6 +19,9 @@ import {
   serbestYumusat,
 } from "../src/modules/sinav-olusturucu/cizim/etkilesim";
 import { sekilGecerliMi } from "../src/modules/sinav-olusturucu/cizim/sablon";
+import { FIZIK_TANIMLARI, fizikCiz, fizikSimgeCiz } from "../src/modules/sinav-olusturucu/cizim/fizik";
+import { FIZIK_HAZIR_SAHNELER } from "../src/modules/sinav-olusturucu/cizim/fizikSahneSablonlari";
+import { kutuphaneAra, kutuphaneGirdileri } from "../src/modules/sinav-olusturucu/cizim/kutuphane";
 
 type FizikSekli = Extract<Sekil, { tur: "fizik" }>;
 
@@ -148,6 +151,46 @@ function grafikSekli(grafik: GrafikVerisi): FizikSekli {
   dogrula(Math.abs(orta.x - 200) < 1e-6 && Math.abs(orta.y - 120) < 1e-6, "eğri ortası hedeflenen noktadan geçmeli");
   dogrula(sekilGecerliMi({ id: "d1", tur: "dogru", kalinlik: 2, x1: 100, y1: 200, x2: 300, y2: 200, kavis: k }), "kavisli doğru şablon doğrulamasından geçmeli");
   console.log("✓ Serbest çizgi yumuşatma + Hold-to-Snap + bükülebilir doğru");
+}
+
+// 6) Yeni elektromanyetizma ve ölçü parçaları + 4 hazır sahne
+{
+  const sahteCtx = () => new Proxy({ font: "", lineWidth: 1 } as Record<string, unknown>, {
+    get(h, k: string) {
+      if (k === "measureText") return (m: string) => ({ width: [...m].length * 9 });
+      if (k in h) return h[k];
+      return () => undefined;
+    },
+    set(h, k: string, v) { h[k] = v; return true; },
+  }) as unknown as CanvasRenderingContext2D;
+
+  const yeniler = ["acKaynak", "transformator", "paralelLevha", "olcuOku"] as const;
+  for (const n of yeniler) {
+    const t = FIZIK_TANIMLARI[n];
+    const sekil: FizikSekli = { id: `t-${n}`, tur: "fizik", nesne: n, kalinlik: 2, x: 40, y: 40, w: t.w, h: t.h, etiket: t.etiket };
+    dogrula(sekilGecerliMi(sekil), `${n} şablon doğrulamasından geçmeli`);
+    fizikCiz(sahteCtx(), sekil);
+    fizikSimgeCiz(sahteCtx(), n, 44, 30);
+  }
+  // Transformatör ikili (K-L-M-N) + Paralel levha yatay & bölmeli + Ölçü oku düz çizgi
+  fizikCiz(sahteCtx(), { id: "tr2", tur: "fizik", nesne: "transformator", kalinlik: 2, x: 0, y: 0, w: 260, h: 130, ek: { metin: "ikili", sayi: 3, sayi2: 6, ters: true } });
+  fizikCiz(sahteCtx(), { id: "pl2", tur: "fizik", nesne: "paralelLevha", kalinlik: 2, x: 0, y: 0, w: 200, h: 140, ek: { metin: "yatay", ters: true, sayi: 5, sayi2: 3 } });
+  fizikCiz(sahteCtx(), { id: "ol2", tur: "fizik", nesne: "olcuOku", kalinlik: 2, x: 0, y: 0, w: 120, h: 24, ek: { ters: true, sayi: 1 }, etiket: "2d" });
+
+  // 4 yeni hazır sahne kayıtlı, tüm şekilleri geçerli ve aramada bulunuyor
+  const sahneIdler = ["transformator-devre", "paralel-levha-sapma", "induksiyon-rayi", "manyetik-sapma"];
+  for (const sid of sahneIdler) {
+    const s = FIZIK_HAZIR_SAHNELER.find((x) => x.id === sid);
+    dogrula(!!s, `${sid} sahnesi kayıtlı olmalı`);
+    const sekiller = s!.olustur();
+    dogrula(sekiller.length >= 4 && sekiller.every(sekilGecerliMi), `${sid} sahnesi geçerli şekiller üretmeli`);
+  }
+  const girdiler = kutuphaneGirdileri();
+  dogrula(kutuphaneAra(girdiler, "transformator").length >= 2, "transformatör araması parça ve sahneyi bulmalı");
+  dogrula(kutuphaneAra(girdiler, "paralel levha").length >= 2, "paralel levha araması parça ve sahneyi bulmalı");
+  dogrula(kutuphaneAra(girdiler, "induksiyon").length >= 1, "indüksiyon araması sahneyi bulmalı");
+  dogrula(kutuphaneAra(girdiler, "olcu").length >= 1, "ölçü araması ölçü okunu bulmalı");
+  console.log("✓ Transformatör, AC kaynak, paralel levha, ölçü oku ve 4 elektromanyetizma sahnesi");
 }
 
 console.log("TÜM SERBEST ÇİZİM VE GRAFİK SENARYOLARI BAŞARILI");
