@@ -194,3 +194,19 @@ function grafikSekli(grafik: GrafikVerisi): FizikSekli {
 }
 
 console.log("TÜM SERBEST ÇİZİM VE GRAFİK SENARYOLARI BAŞARILI");
+
+{
+  const veri = hareketGrafigi("hiz", 0, 0, [{ sure: 1.5, ivme: 1 }, { sure: 2, ivme: 1 }, { sure: 1, ivme: -1 }]);
+  const s = grafikSekli(veri);
+  const tutamac = grafikNoktaTutamaclari(s)[1];
+  const pencere = grafikPenceresi(s, veri);
+  for (const [dx, dy] of [[2, -30], [24, 2]]) {
+    const yeni = grafikNoktaTasi(s, 0, 1, { x: tutamac.x + dx, y: tutamac.y + dy }, pencere)!;
+    const k = grafikNoktaTutamaclari(grafikSekli(yeni))[1];
+    dogrula(dx === 2 ? k.veriX === 1.5 : k.veriY === 1.5, "sabit eksendeki kesirli değer korunur");
+  }
+  dogrula(!grafikNoktaGuncelle(veri, 0, 1, { x: 9 }), "sırayı geçen zaman reddedilir");
+  const sil = grafikNoktaSil(veri, 0, 1)!;
+  const kalan = grafikNoktaTutamaclari(grafikSekli(sil));
+  dogrula(kalan[1].veriX === 3.5 && kalan[1].veriY === 3.5 && kalan[2].veriX === 4.5 && kalan[2].veriY === 2.5, "ara köşe silinince diğer zaman ve hızlar korunur");
+}

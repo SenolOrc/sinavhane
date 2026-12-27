@@ -216,6 +216,11 @@ async function main() {
   await pointer(olcuCanvas, "pointerdown", 250, 190); await pointer(olcuCanvas, "pointerup", 250, 190);
   const genislik = document.querySelector('input[aria-label="Genişlik"]') as HTMLInputElement;
   dogrula(genislik, "Kesin genişlik alanı gösterilmedi");
+  const eskiGenislik = genislik.value;
+  await act(async () => { genislik.value = ""; genislik.dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true })); });
+  dogrula(genislik.value === eskiGenislik, "boş giriş mevcut genişliği geri göstermeli");
+  await act(async () => { genislik.focus(); genislik.value = "7"; genislik.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  dogrula(genislik.value === eskiGenislik && document.querySelector("canvas"), "Escape ölçü girişini iptal etmeli ve editörü açık tutmalı");
   await act(async () => { genislik.value = "180"; genislik.dispatchEvent(new dom.window.FocusEvent("focusout", { bubbles: true })); });
   await tiklaTam("Çapraz");
   await tikla("Değişiklikleri Kaydet");
@@ -574,6 +579,44 @@ async function main() {
     await tikla("Değişiklikleri Kaydet");
     dogrula(cikti.cizimVerisi.sekiller[0].dolgu === "#e2e8f0", "renk/dolgu değişikliği geri alınamıyor");
     console.log("✓ Kullanıcı akışı: temel şekle renk/dolgu, siyah/dolgusuz eski biçime döner, geri alınabilir");
+  }
+
+  {
+    const { devreSahnesi } = await import("../src/modules/sinav-olusturucu/cizim/fizikSahneSablonlari");
+    const sekiller = devreSahnesi();
+    const belge = { surum: 1 as const, genislik: 640, yukseklik: 480, sekiller };
+    await act(async () => root.render(<CizimEditoruModal key="seri-ekle" baslangicBelgesi={belge} duzenlemeModu onClose={() => {}} onOlustur={(v) => { cikti = v; }} />));
+    const tuval = document.querySelector("canvas")!;
+    await tikla("Seç / Taşı");
+    await pointer(tuval, "pointerdown", 305, 62);
+    await pointer(tuval, "pointerup", 305, 62);
+    await etiketliTikla("Araya Direnç ekle");
+    await tikla("Değişiklikleri Kaydet");
+    dogrula(cikti.cizimVerisi.sekiller.length === sekiller.length + 2, "Seri direnç ve ikinci tel eklenmeli");
+    await tus("z", { ctrlKey: true });
+    await tikla("Değişiklikleri Kaydet");
+    dogrula(JSON.stringify(cikti.cizimVerisi.sekiller) === JSON.stringify(sekiller), "Tek geri alma özgün devreyi döndürmeli");
+    console.log("✓ Editörde pil–anahtar teline direnç ekleme ve tek adımda geri alma");
+  }
+
+  {
+    const { hareketParcalari } = await import("../src/modules/sinav-olusturucu/cizim/grafik");
+    const grafik = { xEtiket: "t", yEtiket: "v", xMin: 0, xMax: 8, yMin: -4, yMax: 4, xAdim: 1, yAdim: 1,
+      egriler: [{ tur: "hareket" as const, buyukluk: "hiz" as const, x0: 0, v0: 0, evreler: [{ sure: 2, ivme: 1 }, { sure: 4, ivme: -0.5 }] }] };
+    const s = { id: "hiz", tur: "fizik" as const, nesne: "grafik" as const, kalinlik: 2, x: 80, y: 80, w: 320, h: 160, grafik };
+    const belge = { surum: 1 as const, genislik: 640, yukseklik: 400, sekiller: [s] };
+    await act(async () => root.render(<CizimEditoruModal key="hiz-kosesi" baslangicBelgesi={belge} duzenlemeModu onClose={() => {}} onOlustur={(v) => { cikti = v; }} />));
+    const tuval = document.querySelector("canvas")!;
+    await tikla("Seç / Taşı");
+    await pointer(tuval, "pointerdown", 170, 145); await pointer(tuval, "pointerup", 170, 145);
+    await ciz(tuval, 160, 120, 200, 200);
+    await tikla("Değişiklikleri Kaydet");
+    const e = cikti.cizimVerisi.sekiller[0].grafik.egriler[0];
+    const noktalar = hareketParcalari("hiz", e.x0, e.v0, e.evreler)[0];
+    dogrula(JSON.stringify(noktalar) === JSON.stringify([{ x: 0, y: 0 }, { x: 3, y: -2 }, { x: 6, y: 0 }]), "Hız köşesi negatif hıza taşınmalı, diğer köşeler sabit kalmalı: " + JSON.stringify(noktalar));
+    await tus("z", { ctrlKey: true }); await tikla("Değişiklikleri Kaydet");
+    dogrula(JSON.stringify(cikti.cizimVerisi.sekiller[0].grafik) === JSON.stringify(grafik), "Hız grafiği tek adımda geri alınmalı");
+    console.log("✓ Hız–zaman köşesi tuvalde taşınır ve geri alınır");
   }
 
   await act(async () => root.unmount());

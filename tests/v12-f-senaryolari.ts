@@ -111,6 +111,15 @@ test("Optik: özel ışınlar kurala uyar ve denklemle bulunan görüntüde kesi
   }
 });
 
+test("Dört optik şablonu öğrenci görünümünde açılır", () => {
+  const sahneler = FIZIK_HAZIR_SAHNELER.filter(s => s.id.startsWith("optik-"));
+  dogrula(sahneler.length === 4, "dört optik sahne");
+  for (const sahne of sahneler) {
+    const sekil = sahne.olustur()[0];
+    dogrula(sekil.tur === "fizik" && sekil.optik && !sekil.optik.bilgi && !sekil.optik.goruntu && !Object.values(sekil.optik.isinlar).some(Boolean), sahne.id);
+  }
+});
+
 test("Optik: doğrulayıcı ve çizim", () => {
   dogrula(optikVerisiGecerliMi(varsayilanOptik()), "varsayılan geçerli");
   dogrula(!optikVerisiGecerliMi({ ...varsayilanOptik(), tur: "lazer" }), "bilinmeyen tür reddedilir");
@@ -178,7 +187,7 @@ function sekilBul(liste: Sekil[], nesne: string) {
   return liste.filter((s): s is FizikSekli => s.tur === "fizik" && s.nesne === nesne);
 }
 function ipler(liste: Sekil[]) {
-  return liste.filter((s): s is Baglayici => s.tur === "baglayici").map((b) => ({ b, yol: baglayiciYolu(liste, b)! }));
+  return liste.filter((s): s is Baglayici => s.tur === "baglayici" && !s.makaraDestegi).map((b) => ({ b, yol: baglayiciYolu(liste, b)! }));
 }
 
 test("Eğik düzlem + makara: m1 yüzeye paralel; ip eğime paralel ve makaraya teğet; m2 ipi düşey", () => {
@@ -205,6 +214,21 @@ test("Eğik düzlem + makara: m1 yüzeye paralel; ip eğime paralel ve makaraya 
     yakin(b2.x, c.x + makara.w / 2, "m2 ipi makaranın sağ teğetinde", 1e-6);
     yakin(s2.x, m2.x + m2.w / 2, "m2 ipi kütlenin ortasına", 1e-6);
   }
+});
+
+test("Tepe makarasının desteği iki şeklin hareketini izler", () => {
+  const sahne = egikMakaraSahnesi();
+  const [makara] = sekilBul(sahne, "makara");
+  const [duzlem] = sekilBul(sahne, "egikDuzlem");
+  const destek = sahne.find((s): s is Baglayici => s.tur === "baglayici" && !!s.makaraDestegi)!;
+  makara.x += 45;
+  makara.y -= 15;
+  duzlem.x -= 17;
+  const [tepe, mil] = baglayiciYolu(sahne, destek)!;
+  yakin(tepe.x, duzlem.x + duzlem.w, "destek eğik düzlemin tepesinde");
+  yakin(tepe.y, duzlem.y, "tepe yüksekliği");
+  yakin(mil.x, makara.x + makara.w / 2, "makara milinin yatay konumu");
+  yakin(mil.y, makara.y + makara.h / 2, "makara milinin düşey konumu");
 });
 
 test("Atwood ve palanga: tüm ipler düşey, makaralara teğet", () => {

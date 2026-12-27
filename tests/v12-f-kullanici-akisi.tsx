@@ -34,10 +34,11 @@ async function main() {
 
   const root = createRoot(document.getElementById("root")!);
   let son: FizikSekli | null = null;
+  const gecmis: FizikSekli[] = [];
   function Kabuk({ ilk }: { ilk: FizikSekli }) {
     const [s, setS] = useState(ilk);
     son = s;
-    return <FizikSecimPaneli sekil={s} guncelle={(y) => setS((o) => ({ ...o, ...y }))} tarihceyeKaydet={() => {}} />;
+    return <FizikSecimPaneli sekil={s} guncelle={(y) => setS((o) => ({ ...o, ...y }))} tarihceyeKaydet={() => { gecmis.push(s); }} />;
   }
   const dugme = (metin: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === metin) as HTMLButtonElement | undefined;
   const girdiYaz = async (etiket: string, deger: string) => {
@@ -52,6 +53,10 @@ async function main() {
   dogrula(document.querySelector("[data-testid='egik-kuvvet-paneli']"), "eğik düzlem paneli açılmadı");
   const nBoyu = () => { const y = egikYerlesim(son!, son!.kuvvet!); const n = y.oklar.find((o) => o.ad === "N")!; return Math.hypot(n.uc.x - n.bas.x, n.uc.y - n.bas.y); };
   const ilkN = nBoyu();
+  const kutle = document.querySelector<HTMLInputElement>('input[aria-label="Kütle (kg)"]')!;
+  await act(async () => { kutle.focus(); });
+  await girdiYaz("Kütle (kg)", "");
+  dogrula(kutle.value === "" && son!.kuvvet!.kutle === 5, "boş ara giriş çizimdeki kütleyi değiştirmedi");
   await girdiYaz("Kütle (kg)", "10");
   dogrula(son!.kuvvet!.kutle === 10, "kütle güncellenmedi");
   dogrula(Math.abs(nBoyu() / ilkN - 2) < 1e-9, "kütle 2 katına çıkınca N oku 2 kat olmalı");
@@ -59,10 +64,21 @@ async function main() {
   await act(async () => { dugme("fₛ")!.click(); });
   dogrula(son!.kuvvet!.goster.surtunme && son!.kuvvet!.mu === 0.3, "fₛ açılınca μ = 0,3 varsayılanı");
   dogrula(sekilGecerliMi(son!), "eğik düzlem şekli geçerli kaldı");
+  const aci = document.querySelector<HTMLInputElement>('input[aria-label="Açı α"]')!;
+  await act(async () => { aci.focus(); });
+  const eskiAci = son!.kuvvet!.aci;
+  const kayitSayisi = gecmis.length;
+  await act(async () => { aci.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+  await girdiYaz("Açı α", String(eskiAci + 1));
+  dogrula(son!.kuvvet!.aci === eskiAci + 1 && gecmis.length === kayitSayisi + 1 && gecmis[kayitSayisi].kuvvet!.aci === eskiAci,
+    "klavyeyle açı değişmeden önce eski değer geri alma geçmişine eklendi");
   console.log("✓ Eğik düzlem paneli: kütle → oklar orantılı, fₛ");
 
   // 2) Optik: cisim uzaklığı 5 yapılınca özet sanal, düz, büyük.
   await act(async () => root.render(<Kabuk key="optik" ilk={optikSekli(varsayilanOptik())} />));
+  dogrula(!document.querySelector("[data-testid='optik-ozet']") && !son!.optik!.goruntu && !Object.values(son!.optik!.isinlar).some(Boolean), "yeni çizimde çözüm gizli");
+  await act(async () => { dugme("Öğretmen görünümü")!.click(); });
+  dogrula(son!.optik!.goruntu && son!.optik!.isinlar.odak, "öğretmen görünümünde çözüm açık");
   dogrula(document.querySelector("[data-testid='optik-ozet']")?.textContent?.includes("dᵢ = 15"), "do=30: dᵢ = 15");
   await girdiYaz("dₒ", "5");
   const ozet = document.querySelector("[data-testid='optik-ozet']")?.textContent ?? "";
@@ -71,6 +87,11 @@ async function main() {
   await act(async () => { dugme("Kalın kenarlı mercek")!.click(); });
   dogrula(son!.optik!.tur === "kalinMercek", "tür değişti");
   dogrula(dugme("Merkezden geçen"), "mercekte 'Merkezden geçen' ışın düğmesi");
+  await act(async () => { dugme("Öğrenci görünümü")!.click(); });
+  await act(async () => { dugme("Paralel gelen")!.click(); });
+  const kayit = JSON.parse(JSON.stringify(son!)) as FizikSekli;
+  await act(async () => root.render(<Kabuk key="optik-kayit" ilk={kayit} />));
+  dogrula(son!.optik!.isinlar.paralel && !son!.optik!.isinlar.odak && !son!.optik!.goruntu && !son!.optik!.bilgi, "tekil ayarlar kayıt yeniden açılınca korunur");
   console.log("✓ Optik paneli: dₒ → görüntü otomatik, tür değişimi");
 
   // 3) Sıvı: U borusu otomatik h2; kaldırma ve bölmeli türlerine geçiş.

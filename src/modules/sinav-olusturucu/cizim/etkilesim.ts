@@ -8,7 +8,7 @@
 // Editörden ayrı durur: hepsi birim testle yoklanabilir, tuval gerektirmez.
 
 import type { BaglayiciYonu, GrafikEgrisi, GrafikVerisi, Nokta, Sekil } from "./tipler";
-import { egriVurguNoktalari, grafikDuzeni, guzelAdim, HAREKET_SINIRI, type GrafikDuzeni } from "./grafik";
+import { hizZamanKoseleri, hizZamanEvreleri, egriVurguNoktalari, grafikDuzeni, guzelAdim, HAREKET_SINIRI, type GrafikDuzeni } from "./grafik";
 import { FIZIK_TANIMLARI } from "./fizik";
 import { noktaSegmenteUzaklik, panelZeminiMi, tutunmaNoktasi } from "./geometri";
 
@@ -62,6 +62,7 @@ export type GrafikNoktaTutamaci = { egri: number; nokta: number; x: number; y: n
 
 /** Hareket eğrisinin tuvalde tutulabilecek köşe noktaları (veri koordinatında). */
 function hareketTutamacVerileri(e: Extract<GrafikEgrisi, { tur: "hareket" }>): Nokta[] {
+  if (e.buyukluk === "hiz") return hizZamanKoseleri(e);
   if (e.buyukluk === "ivme") {
     const sonuc: Nokta[] = [];
     let t = 0;
@@ -142,22 +143,9 @@ function hareketKoseGuncelle(
   const pts = hareketTutamacVerileri(e);
   if (nokta < 0 || nokta >= pts.length) return null;
   if (e.buyukluk === "hiz") {
-    let nx = X;
-    if (nokta === 0) {
-      nx = 0;
-    } else {
-      const onceki = pts[nokta - 1], sonraki = pts[nokta + 1];
-      if (onceki && nx < onceki.x + minAdim) nx = onceki.x + minAdim;
-      if (sonraki && nx > sonraki.x - minAdim) nx = Math.max(onceki.x + minAdim, sonraki.x - minAdim);
-    }
-    const yeniPts = pts.map((q, i) => (i === nokta ? { x: kisitla(nx), y: kisitla(Y) } : q));
-    const evreler: { sure: number; ivme: number }[] = [];
-    for (let k = 0; k < yeniPts.length - 1; k += 1) {
-      const sure = Math.max(minAdim, kisitla(yeniPts[k + 1].x - yeniPts[k].x));
-      const ivme = kisitla((yeniPts[k + 1].y - yeniPts[k].y) / sure);
-      evreler.push({ sure, ivme });
-    }
-    return { ...e, v0: yeniPts[0].y, evreler };
+    pts[nokta] = { x: nokta === 0 ? 0 : X, y: Y };
+    const hareket = hizZamanEvreleri(pts);
+    return hareket ? { ...e, ...hareket } : null;
   }
   if (e.buyukluk === "ivme") {
     const bitisler = pts.map((q) => q.x);
@@ -218,6 +206,15 @@ export function grafikNoktaTasi(
   if (!pt) return null;
   let { x: X, y: Y } = pt;
   if (e.tur === "hareket") {
+    if (e.buyukluk === "hiz") {
+      const eski = hizZamanKoseleri(e)[nokta];
+      if (!eski) return null;
+      const p = fizikDunyadanYerele(s, dunya);
+      const px = s.x + (eski.x - pencere.xMin) * s.w / (pencere.xMax - pencere.xMin);
+      const py = s.y + s.h - (eski.y - pencere.yMin) * s.h / (pencere.yMax - pencere.yMin);
+      if (Math.abs(p.x - px) <= 4) X = eski.x;
+      if (Math.abs(p.y - py) <= 4) Y = eski.y;
+    }
     const minAdim = secenek.serbest ? Math.max(0.05, (pencere.xAdim || 1) / 10) : Math.max(0.1, pencere.xAdim > 0 ? pencere.xAdim / 2 : 0.5);
     const yeniEgri = hareketKoseGuncelle(e, nokta, X, Y, minAdim);
     if (!yeniEgri) return null;
@@ -500,6 +497,12 @@ export function grafikNoktaSil(veri: GrafikVerisi, egriIndex: number, noktaIndex
     return { ...veri, egriler: veri.egriler.map((k, i) => (i === egriIndex ? (temizEgri as GrafikEgrisi) : k)) };
   }
   if (e.tur === "hareket") {
+    if (e.buyukluk === "hiz") {
+      const koseler = hizZamanKoseleri(e);
+      if (noktaIndex <= 0 || noktaIndex >= koseler.length) return null;
+      const hareket = hizZamanEvreleri(koseler.filter((_, i) => i !== noktaIndex));
+      return hareket ? { ...veri, egriler: veri.egriler.map((k, i) => i === egriIndex ? { ...e, ...hareket } : k) } : null;
+    }
     if (e.evreler.length <= 1) {
       return { ...veri, egriler: veri.egriler.filter((_, i) => i !== egriIndex) };
     }

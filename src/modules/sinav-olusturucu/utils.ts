@@ -161,6 +161,11 @@ export function htmlToText(html?: string) {
     .trim();
 }
 
+/** Editörün temizlenmiş HTML çıktısında tek başına çizim de soru köküdür. */
+export function soruKokuDoluMu(html: string) {
+  return /<img\s/i.test(html) || htmlToText(html).length > 0;
+}
+
 export function trBuyuk(value: string, fallback: string) {
   return (value.trim() || fallback).toLocaleUpperCase("tr-TR");
 }

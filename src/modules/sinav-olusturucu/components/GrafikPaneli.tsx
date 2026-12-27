@@ -20,6 +20,8 @@ import {
   dogrusalRegresyon,
   grafikVerisiGecerliMi,
   hareketOzeti,
+  hizZamanEvreleri,
+  hizZamanKoseleri,
   noktalardanEvreler,
   ayniXUyarisi,
   EN_COK_IFADE,
@@ -67,7 +69,7 @@ const egriAdi = (e: GrafikEgrisi) =>
   : "Noktalar";
 
 /** Boş bırakılabilen ondalık sayı kutusu (virgül ya da nokta). Yazarken bozulmaz. */
-export function OndalikGirdisi({ etiket, deger, onDegis, onOdak, bos, genis, kok, yazi }: {
+export function OndalikGirdisi({ etiket, deger, onDegis, onOdak, bos, genis, kok, yazi, sade }: {
   etiket: string;
   deger: number | undefined;
   /** İkinci bağımsız değişken yalnız köklü yazımda ("5√2") gelir: şekle yazılacak sadeleştirilmiş metin. */
@@ -76,12 +78,13 @@ export function OndalikGirdisi({ etiket, deger, onDegis, onOdak, bos, genis, kok
   /** Verilirse kutu boş bırakılabilir (otomatik) ve ipucu olarak gösterilir. */
   bos?: string;
   genis?: boolean;
+  sade?: boolean;
   /** Köklü değer kabul eder: "5√2", "√3/2", "sqrt(8)", "3 kök 2" (yanında √ düğmesi çıkar). */
   kok?: boolean;
   /** Köklü giriş yapılmışsa kutuda gösterilecek yazım (sayının yerine). */
   yazi?: string;
 }) {
-  const bicim = (d: number | undefined) => (d === undefined ? "" : String(Math.round(d * 1e6) / 1e6).replace(".", ","));
+  const bicim = (d: number | undefined) => (d === undefined ? "" : String(sade ? d : Math.round(d * 1e6) / 1e6).replace(".", ","));
   const gosterilecek = (d: number | undefined) => (kok && yazi ? yazi : bicim(d));
   const [metin, setMetin] = useState(gosterilecek(deger));
   const odakta = useRef(false);
@@ -105,7 +108,7 @@ export function OndalikGirdisi({ etiket, deger, onDegis, onOdak, bos, genis, kok
   };
   return (
     <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-      {etiket}
+      {!sade && etiket}
       <input
         ref={girdi}
         aria-label={etiket}
@@ -322,6 +325,30 @@ function HareketDuzenleyici({ egri, yaz, tarihceyeKaydet, yEtiketiniGuncelle, on
     } else setUyari(null);
     return n;
   };
+  const koseler = hizZamanKoseleri(egri);
+  const [yatayKoru, setYatayKoru] = useState(false);
+  const odakEvreleri = useRef(egri.evreler);
+  function koseleriYaz(noktalar: Nokta[]) {
+    const hareket = hizZamanEvreleri(noktalar);
+    if (!hareket) {
+      setUyari(noktalar.some((k, i) => i > 0 && k.x <= noktalar[i - 1].x)
+        ? "Zaman her köşede önceki zamandan büyük olmalı."
+        : "Bu köşeler süre, başlangıç hızı veya ivme sınırını aşıyor.");
+      return;
+    }
+    setUyari(null);
+    yaz(hareket);
+  }
+  function koseDegistir(i: number, alan: keyof Nokta, deger?: number) {
+    if (deger === undefined) return;
+    let ilk = i;
+    let son = i;
+    if (alan === "y" && yatayKoru) {
+      while (ilk > 0 && odakEvreleri.current[ilk - 1]?.ivme === 0) ilk--;
+      while (son < egri.evreler.length && odakEvreleri.current[son]?.ivme === 0) son++;
+    }
+    koseleriYaz(koseler.map((k, j) => j >= ilk && j <= son ? { ...k, [alan]: deger } : k));
+  }
   const evreYaz = (i: number, yama: Partial<{ sure: number; ivme: number }>) =>
     yaz({ evreler: egri.evreler.map((e, j) => (j === i ? { ...e, ...yama } : e)) } as Partial<GrafikEgrisi>);
   return (
@@ -341,6 +368,23 @@ function HareketDuzenleyici({ egri, yaz, tarihceyeKaydet, yEtiketiniGuncelle, on
         <OndalikGirdisi etiket="Başlangıç konumu (m)" deger={egri.x0} onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ x0: kisit(v) } as Partial<GrafikEgrisi>)} />
         <OndalikGirdisi etiket="Başlangıç hızı (m/s)" deger={egri.v0} onOdak={tarihceyeKaydet} onDegis={(v) => yaz({ v0: kisit(v) } as Partial<GrafikEgrisi>)} />
       </div>
+      {egri.buyukluk === "hiz" && <div>
+        <label className="text-xs"><input type="checkbox" checked={yatayKoru} onChange={e => setYatayKoru(e.target.checked)} /> Yatay parçayı koru</label>
+        <table className="text-xs"><caption>Hız–zaman köşeleri</caption>
+          <thead><tr><th>Köşe</th><th>Zaman (s)</th><th>Hız (m/s)</th><th></th></tr></thead>
+          <tbody>{koseler.map((k, i) => <tr key={i}>
+            <th scope="row">{i + 1}</th>
+            <td>{i === 0 ? "0" : <OndalikGirdisi sade etiket={`Köşe ${i + 1} zaman`} deger={k.x} onOdak={tarihceyeKaydet} onDegis={v => koseDegistir(i, "x", v)} />}</td>
+            <td><OndalikGirdisi sade etiket={`Köşe ${i + 1} hız`} deger={k.y} onOdak={() => { odakEvreleri.current = egri.evreler; tarihceyeKaydet(); }} onDegis={v => koseDegistir(i, "y", v)} /></td>
+            <td>{i > 0 && <button type="button" disabled={koseler.length <= 2} aria-label={`Köşe ${i + 1} sil`} onClick={() => { tarihceyeKaydet(); koseleriYaz(koseler.filter((_, j) => j !== i)); }}>Sil</button>}</td>
+          </tr>)}</tbody>
+        </table>
+        <button type="button" disabled={egri.evreler.length >= 12} onClick={() => {
+          tarihceyeKaydet();
+          const son = koseler[koseler.length - 1];
+          koseleriYaz([...koseler, { x: son.x + 1, y: son.y }]);
+        }}>+ Köşe ekle</button>
+      </div>}
       {uyari && <span className="text-[10px] text-red-600" data-testid="grafik-hareket-uyari">{uyari}</span>}
       <div className="flex flex-col gap-1">
         {egri.evreler.map((e, i) => (
@@ -727,6 +771,7 @@ export function GrafikSecimPaneli({ sekil, guncelle, tarihceyeKaydet, onUcluEkle
     if (!egri || egri.tur === tur) return;
     tarihceyeKaydet();
     const yeni = varsayilanEgri(tur, egri.renk);
+    if (yeni.tur === "noktalar" && egri.tur === "hareket" && egri.buyukluk === "hiz") yeni.noktalar = hizZamanKoseleri(egri);
     const ortak = { alan: egri.alan, kesik: egri.kesik, cizgi: egri.cizgi, kilavuz: tur === "hareket" || tur === "noktalar" ? egri.kilavuz : false, etiket: egri.etiket };
     const eksenler =
       tur === "sinus" ? { xEtiket: "t (s)", yEtiket: "x (cm)", sayilar: "oto" as const, izgara: true }

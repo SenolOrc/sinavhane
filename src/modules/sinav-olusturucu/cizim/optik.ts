@@ -26,15 +26,21 @@ export const OPTIK_TURLERI: { deger: OptikVerisi["tur"]; ad: string }[] = [
   { deger: "kalinMercek", ad: "Kalın kenarlı mercek" },
 ];
 
+export function optikGorunumAyarlari(ogretmen: boolean): Pick<OptikVerisi, "isinlar" | "goruntu" | "bilgi"> {
+  return {
+    isinlar: { paralel: ogretmen, odak: ogretmen, merkez: ogretmen },
+    goruntu: ogretmen,
+    bilgi: ogretmen,
+  };
+}
+
 export const varsayilanOptik = (ek: Partial<OptikVerisi> = {}): OptikVerisi => ({
   tur: "cukurAyna",
   f: 10,
   uzaklik: 30,
   boy: 6,
-  isinlar: { paralel: true, odak: true, merkez: true },
-  goruntu: true,
+  ...optikGorunumAyarlari(false),
   isaretler: true,
-  bilgi: true,
   ...ek,
 });
 
@@ -254,7 +260,7 @@ function elemanCiz(ctx: CanvasRenderingContext2D, tur: OptikVerisi["tur"], X0: n
 }
 
 export function optikCiz(ctx: CanvasRenderingContext2D, s: FizikSekli) {
-  const v = s.optik && optikVerisiGecerliMi(s.optik) ? s.optik : varsayilanOptik();
+  const v = s.optik && optikVerisiGecerliMi(s.optik) ? s.optik : varsayilanOptik(optikGorunumAyarlari(true));
   const y = optikYerlesimi(s, v);
   const { X0, Y0, olcek, K, L, goruntu, isinlar, sonuc, ayna, fA } = y;
   ctx.save();

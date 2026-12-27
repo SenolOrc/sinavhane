@@ -1019,6 +1019,27 @@ export function ayniXUyarisi(noktalar: Nokta[]): string | null {
  * Böylece öğretmen hız–zaman grafiğini yazınca konum ve ivme grafiği de çıkar.
  * Noktalar t=0'dan başlayıp zamanda artmalı; değilse null.
  */
+export function hizZamanKoseleri(egri: Extract<GrafikEgrisi, { tur: "hareket" }>): Nokta[] {
+  const koseler: Nokta[] = [{ x: 0, y: egri.v0 }];
+  for (const evre of egri.evreler) {
+    const son = koseler[koseler.length - 1];
+    koseler.push({ x: son.x + evre.sure, y: son.y + evre.sure * evre.ivme });
+  }
+  return koseler;
+}
+
+export function hizZamanEvreleri(noktalar: Nokta[]): { v0: number; evreler: HareketEvresi[] } | null {
+  if (noktalar.length < 2 || noktalar.length > 31 || noktalar[0].x !== 0 || Math.abs(noktalar[0].y) > HAREKET_SINIRI) return null;
+  const evreler: HareketEvresi[] = [];
+  for (let i = 1; i < noktalar.length; i++) {
+    const sure = noktalar[i].x - noktalar[i - 1].x;
+    const ivme = (noktalar[i].y - noktalar[i - 1].y) / sure;
+    if (!(sure > 0 && sure <= HAREKET_SINIRI) || !Number.isFinite(ivme) || Math.abs(ivme) > HAREKET_SINIRI) return null;
+    evreler.push({ sure, ivme });
+  }
+  return { v0: noktalar[0].y, evreler };
+}
+
 export function noktalardanEvreler(noktalar: Nokta[]): { v0: number; evreler: HareketEvresi[] } | null {
   if (noktalar.length < 2 || Math.abs(noktalar[0].x) > 1e-9) return null;
   const evreler: HareketEvresi[] = [];

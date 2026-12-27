@@ -99,6 +99,7 @@ export function YerindeDuzenleBalonu({ hedef, sekil, konum, guncelle, kapat, onG
   useDisariTiklama(true, kapat, ref);
   // Balonun gerçek yüksekliği ölçülür; yer, şekle değmeyecek ve görünür alana
   // sığacak biçimde ona göre seçilir (ilk çizimde tahmini 320 px).
+  const [noktaUyarisi, setNoktaUyarisi] = useState("");
   const [yukseklik, setYukseklik] = useState(320);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -207,6 +208,7 @@ export function YerindeDuzenleBalonu({ hedef, sekil, konum, guncelle, kapat, onG
       baslik = `${hedef.nokta + 1}. köşe noktası`;
       const noktaYaz = (yama: { x?: number; y?: number; ad?: string }) => {
         const yeni = grafikNoktaGuncelle(veri, hedef.egri, hedef.nokta, yama);
+        setNoktaUyarisi(yeni ? "" : "Zaman sırasını ve sayısal sınırları kontrol edin.");
         if (yeni) guncelle({ ...fiz, grafik: yeni });
       };
       icerik = (
@@ -215,6 +217,7 @@ export function YerindeDuzenleBalonu({ hedef, sekil, konum, guncelle, kapat, onG
             <OndalikGirdisi etiket={veri.xEtiket || "x"} deger={tutamac.veriX} genis onDegis={(v) => { if (v !== undefined) noktaYaz({ x: v }); }} />
             <OndalikGirdisi etiket={veri.yEtiket || "y"} deger={tutamac.veriY} genis onDegis={(v) => { if (v !== undefined) noktaYaz({ y: v }); }} />
           </div>
+          {noktaUyarisi && <span role="alert">{noktaUyarisi}</span>}
           {ad !== undefined && (
             <>
               <span className={`${BOLUM} mt-1`}>Nokta adı</span>

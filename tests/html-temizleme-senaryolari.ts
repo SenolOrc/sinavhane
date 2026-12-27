@@ -48,6 +48,15 @@ async function calistir() {
 
   const { htmlTemizle } = await import("../src/modules/sinav-olusturucu/security/html");
 
+  const { soruKokuDoluMu } = await import("../src/modules/sinav-olusturucu/utils");
+  senaryo("Yalnız çizim içeren soru düzenlenebilir olarak saklanır", () => {
+    const belge = encodeURIComponent(JSON.stringify({ sekiller: [{ id: "k1" }] }));
+    const html = htmlTemizle('<img class="cizim-inline" data-cizim-id="k1" data-cizim="' + belge + '" src="' + GECERLI_PNG + '">&nbsp;');
+    const tekrar = htmlTemizle(JSON.parse(JSON.stringify(html)));
+    dogrula(soruKokuDoluMu(tekrar) && tekrar.includes(belge) && tekrar.includes('data-cizim-id="k1"'), "çizim ve düzenleme bilgisi");
+    dogrula(!soruKokuDoluMu(htmlTemizle("<p><br>&nbsp;​</p>")), "boş soru");
+  });
+
   // Çıktıyı sorgulanabilir hâle getirmek için ayrı bir INERT belgede ayrıştır:
   // temizlenmiş sonucu bile aktif belgeye yazmak, testin kendisinin kaçırdığı
   // bir açığı tetikleyebilirdi.
